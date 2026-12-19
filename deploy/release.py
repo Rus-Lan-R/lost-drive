@@ -97,14 +97,20 @@ def point_to(releases, name):
 
 
 def live(revision):
+    headers = {'User-Agent': 'LostDrive-Deploy/1.0 (+https://github.com/Rus-Lan-R/lost-drive)'}
     for attempt in range(5):
         try:
             url = f'{SITE}/version.json?release={revision}&t={time.time_ns()}'
-            with urllib.request.urlopen(url, timeout=6) as response:
-                if json.loads(response.read(512)).get('commit') == revision:
-                    return True
-        except (OSError, ValueError, AttributeError):
-            pass
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=6) as response:
+                live_version = json.loads(response.read(512)).get('commit')
+            if live_version == revision:
+                request = urllib.request.Request(f'{SITE}/?release={revision}', headers=headers)
+                with urllib.request.urlopen(request, timeout=6) as response:
+                    if b'Build/Web.wasm?v=' in response.read(65536):
+                        return True
+            print('Waiting for published version and player', flush=True)
+        except (OSError, ValueError, AttributeError) as error:
+            print('Release check:', type(error).__name__, getattr(error, 'code', ''), flush=True)
         time.sleep(2)
     return False
 
