@@ -11,7 +11,8 @@
     "test": "node scripts/export-models.mjs --check && node scripts/file-gags.mjs --check && node scripts/shop-art.mjs --check && node scripts/power-icons.mjs --check && bash scripts/check-csharp.sh",
     "build": "bash scripts/unity.sh Build",
     "preview": "python3 deploy/release.py prepare && python3 -m http.server 4182 --bind 127.0.0.1 --directory Unity/Build/Web",
-    "test:web": "node scripts/web-test.mjs"
+    "test:web": "node scripts/web-test.mjs",
+    "test:locales": "node scripts/web-locale-test.mjs"
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",

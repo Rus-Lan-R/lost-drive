@@ -65,7 +65,7 @@ namespace LostDrive
             label.font=body;
             label.wordWrap=true;
             label.fontSize=size;
-            var text=new GUIContent(hint);
+            var text=new GUIContent(phrases.Get(hint));
             while(size>12 && label.CalcHeight(text,r.width)>r.height)label.fontSize=--size;
             Text(r,hint,size,Faint,false,TextAnchor.MiddleLeft,true);
         }
@@ -76,7 +76,7 @@ namespace LostDrive
             label.font=bold;
             label.wordWrap=false;
             label.fontSize=preferred;
-            float measured=label.CalcSize(new GUIContent(caption)).x;
+            float measured=label.CalcSize(new GUIContent(phrases.Get(caption))).x;
             return measured<=width?preferred:Max(10,FloorToInt(preferred*width/measured));
         }
 
@@ -147,7 +147,7 @@ namespace LostDrive
                 label.font=body;
                 label.fontSize=bodySize;
                 label.wordWrap=false;
-                float textW=label.CalcSize(new GUIContent(line)).x;
+                float textW=label.CalcSize(new GUIContent(phrases.Get(line))).x;
                 float prefix=owned&&!max&&id!="arm"?17:0;
                 if(!tall&&textW+prefix>labelW)
                 {

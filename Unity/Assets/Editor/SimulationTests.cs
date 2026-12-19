@@ -23,6 +23,7 @@ namespace LostDrive
 
         public static void Run(Func<State, State> roundTrip)
         {
+            LocaleTests.Run();
             TruckTests.Run();
             ProgressionTests.Run(roundTrip);
             EconomyTests.Run();

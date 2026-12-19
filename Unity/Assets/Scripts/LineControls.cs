@@ -28,7 +28,7 @@ namespace LostDrive
 
         void LineChoices(Rect pick,Rect zoom,bool narrow)
         {
-            if (Button(pick,spanEnd<0?"Участок":"Все секции",null,spanEnd>=0,!pickBelt,narrow?13:15))
+            if (Button(pick,spanEnd<0?(language==0?"Участок":"Выбрать участок"):"Все секции",null,spanEnd>=0,!pickBelt,narrow?13:15))
             {
                 bool choose=spanEnd<0;
                 ResetSpan();

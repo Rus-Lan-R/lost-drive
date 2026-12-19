@@ -91,6 +91,7 @@ namespace LostDrive
             g=new Game(UnityEngine.Random.Range(1,1000000000),save?.state,save?.heights);
             view=new YardView(g,transform);
             yardMap=new YardMap(g);
+            yardMap.SetPhrases(phrases);
             g.notify=Notify;
             sounds.muted=!s.sound;
             lastStep=0;

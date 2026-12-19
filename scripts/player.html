@@ -47,12 +47,36 @@
       #status, #error { margin-top:0 }
     }
     @media (max-width:380px) { #status { width:100% } #caption { letter-spacing:.06em } }
+    #loader { grid-template-rows:auto minmax(min-content,1fr); gap:8px }
+    #languages { position:relative; margin:0 auto; display:flex; gap:3px; border-radius:13px;
+      padding:4px; background:#201b1dea; border:1px solid #ffffff24; z-index:1 }
+    #languages button { padding:0 14px; background:none; box-shadow:none; color:#f9edda; min-width:56px;
+      height:38px; border-radius:9px; font:700 15px/1.4 system-ui,sans-serif }
+    #languages button:hover { background:#ffffff1a }
+    #languages [aria-pressed="true"],#languages [aria-pressed="true"]:hover { background:#ffc44d; color:#30251b }
+    #languages button:focus-visible { outline:2px solid #7ce9cc }
+    :lang(hi) #caption,:lang(zh) #caption { letter-spacing:normal; font-size:15px }
+    @media (max-width:430px),(max-height:510px) {
+      #loader { padding:8px; gap:4px }
+      #languages button { padding:0 9px; min-width:50px; height:35px; font-size:14px }
+    }
+    @media (max-height:510px) and (orientation:landscape) {
+      #disk { max-height:60vh }
+      h1 svg { width:min(100%,72vh) }
+      #status { margin-top:0 }
+    }
   </style>
 </head>
 <body>
 <main>
   <canvas id="unity-canvas" width="960" height="540" tabindex="0" aria-label="Lost Drive. Движение — WASD, бег — Shift, копать — левая кнопка мыши или пробел, действие — E, инструменты — иконки внизу или клавиши 1–7, груз — Tab, продукты — G, достижения — J, улучшения — U."></canvas>
   <section id="loader" aria-labelledby="title">
+    <div id="languages" role="group" aria-label="Язык">
+      <button type="button" lang="ru">Русский</button>
+      <button type="button" lang="en">English</button>
+      <button type="button" lang="zh-Hans">中文</button>
+      <button type="button" lang="hi">हिन्दी</button>
+    </div>
     <!-- The yard is backlit behind the two scrap heaps. -->
     <svg id="yard" aria-hidden="true" viewBox="0 0 1440 280" preserveAspectRatio="none">
       <path fill="#322728" d="M0 128h180v42l67-26 71 23v49l108 6 66 31h422l99-23 77-3 48-21 109-16 55-35h138v125H0Z"/>
@@ -147,6 +171,84 @@
   document.addEventListener('contextmenu', event => event.preventDefault());
   byId('retry').onclick = () => location.reload();
 
+  const codes = ['ru', 'en', 'zh', 'hi'];
+  const storageKey = 'lost-drive.language';
+  const strings = [
+    {
+      title: document.title, story: byId('story').innerHTML, controls: canvas.getAttribute('aria-label'),
+      progress: 'Открываем ворота', label: 'Загрузка игры', error: 'Не удалось запустить игру',
+      retry: 'Попробовать снова', languages: 'Язык',
+      local: 'Откройте сборку через локальный веб-сервер. Браузер блокирует загрузку игры прямо из папки.',
+      offline: 'Не удалось загрузить файлы игры. Проверьте соединение и повторите попытку.'
+    },
+    {
+      title: 'Lost Drive · The hunt for 8,000 BTC',
+      story: 'A programmer mined <strong>8,000 BTC</strong>, then threw away the drive with his wallet key. He spent his last dollar buying the entire landfill.',
+      controls: 'Lost Drive. WASD to move, Shift to run, left click or Space to dig. E to interact, 1–7 for tools, Tab for cargo, G for food, J for achievements, U for upgrades.',
+      progress: 'Opening the gates', label: 'Loading game', error: 'Couldn’t start the game',
+      retry: 'Try again', languages: 'Language',
+      local: 'Start a local web server to play. Browsers block running the game directly from a folder.',
+      offline: 'Couldn’t load game files. Check your connection and try again.'
+    },
+    {
+      title: 'Lost Drive · 寻找8,000枚比特币',
+      story: '一名程序员挖到了<strong>8,000枚比特币</strong>，却扔掉了存有钱包密钥的硬盘。他花光最后的积蓄，买下了整座垃圾场。',
+      controls: 'Lost Drive。WASD移动，Shift奔跑，鼠标左键或空格挖掘，E互动，1–7工具，Tab载重，G食品，J成就，U升级。',
+      progress: '正在打开大门', label: '正在加载游戏', error: '无法启动游戏',
+      retry: '重试', languages: '语言',
+      local: '请通过本地服务器运行游戏，浏览器禁止直接从文件夹加载。',
+      offline: '无法加载游戏文件，请检查网络连接后重试。'
+    },
+    {
+      title: 'Lost Drive · 8,000 BTC की खोज',
+      story: 'एक प्रोग्रामर ने <strong>8,000 BTC</strong> माइन किए, फिर गलती से वॉलेट की चाबी वाली ड्राइव फेंक दी। आखिरी पैसे से उसने पूरा कबाड़खाना खरीद लिया।',
+      controls: 'Lost Drive। WASD से चलो, Shift से दौड़ो। बाएँ क्लिक या Space से खोदो। E क्रिया, 1–7 औज़ार, Tab माल, G खाना, J उपलब्धियाँ, U अपग्रेड।',
+      progress: 'गेट खुल रहा है', label: 'खेल लोड हो रहा है', error: 'खेल शुरू नहीं हो सका',
+      retry: 'फिर कोशिश करो', languages: 'भाषा',
+      local: 'खेल लोकल वेब सर्वर से खोलो। ब्राउज़र फ़ोल्डर से सीधे खेल नहीं चला सकता।',
+      offline: 'खेल की फ़ाइलें लोड नहीं हुईं। कनेक्शन जाँचकर फिर कोशिश करो।'
+    }
+  ];
+  const choices = Array.from(byId('languages').querySelectorAll('button'));
+  const indexOf = tag => codes.indexOf((tag || '').toLowerCase().split('-')[0]);
+  const address = new URL(location.href);
+  let override = indexOf(address.searchParams.get('lang'));
+  if (override < 0) {
+    try { override = indexOf(localStorage.getItem(storageKey)); } catch {}
+  }
+  let current;
+  function showLanguage(index) {
+    current = strings[index];
+    document.documentElement.lang = index === 2 ? 'zh-Hans' : codes[index];
+    document.title = current.title;
+    byId('story').innerHTML = current.story;
+    document.querySelector('meta[name="description"]').content = byId('story').textContent;
+    canvas.setAttribute('aria-label', current.controls);
+    byId('languages').setAttribute('aria-label', current.languages);
+    byId('caption').firstElementChild.textContent = current.progress;
+    byId('track').setAttribute('aria-label', current.label);
+    errorBox.querySelector('b').textContent = current.error;
+    byId('retry').textContent = current.retry;
+    choices.forEach((btn, i) => btn.setAttribute('aria-pressed', String(index === i)));
+    return index;
+  }
+  window.yardLanguage = {
+    start(saved) {
+      const preferred = override >= 0 ? override : saved >= 0 ? saved : indexOf(navigator.language);
+      return showLanguage(preferred < 0 ? 1 : preferred);
+    },
+    choose(index) {
+      override = showLanguage(index);
+      try { localStorage.setItem(storageKey, codes[index]); } catch {}
+      if (address.searchParams.has('lang')) {
+        address.searchParams.set('lang', codes[index]);
+        history.replaceState(null, '', address);
+      }
+    }
+  };
+  choices.forEach((btn, i) => btn.onclick = () => window.yardLanguage.choose(i));
+  window.yardLanguage.start(-1);
+
   function fail(reason) {
     console.error(reason);
     if (!errorBox.hidden) return;
@@ -192,12 +294,12 @@
   }
 
   if (location.protocol === 'file:') {
-    fail('Откройте сборку через локальный веб-сервер. Браузер блокирует загрузку игры прямо из папки.');
+    fail(current.local);
   } else {
     const loader = document.createElement('script');
     loader.src = '__LOADER__';
     loader.onload = launch;
-    loader.onerror = () => fail('Не удалось загрузить файлы игры. Проверьте соединение и повторите попытку.');
+    loader.onerror = () => fail(current.offline);
     document.body.appendChild(loader);
   }
 </script>

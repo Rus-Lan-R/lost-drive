@@ -42,6 +42,8 @@ namespace LostDrive
         Pos hit;
 
         public YardMap(Game g) { game = g; }
+        PhraseBook phrases;
+        public void SetPhrases(PhraseBook book)=>phrases=book;
 
         public void Dispose()
         {
@@ -165,12 +167,12 @@ namespace LostDrive
         {
             if (!paint) return;
             text.normal.textColor = color;
-            GUI.Label(rect, label, text);
+            GUI.Label(rect, phrases.Get(label), text);
         }
 
         void Label(string label, Vector2 centre, Color32 bg, Color32 fg, Pos destination = null)
         {
-            content.text = label;
+            content.text = phrases.Get(label);
             float h = text.fontSize + 8;
             var rect = Box(centre, text.CalcSize(content).x + 12, h);
             occupied.Add(rect);

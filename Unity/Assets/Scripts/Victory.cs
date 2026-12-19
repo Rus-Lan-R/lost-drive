@@ -9,7 +9,10 @@ namespace LostDrive
         Texture2D rays,contactShadow,twinkle;
         float victoryTime;
         static readonly Color[] paper={Rgb(0xffc444),Rgb(0x66f5c4),Rgb(0xfff9e8),Rgb(0xff7859),Rgb(0x61cbff),Rgb(0xffaa30)};
-        static readonly string[] cheerLetters={"У","Р","А","А","А","!"};
+        static readonly string[][] CheersByLanguage={
+            new[]{"У","Р","А","А","А","!"},new[]{"H","O","O","R","A","Y","!"},
+            new[]{"太","棒","了","！"},new[]{"वा","ह","!"}
+        };
 
         // The computer has already read and credited the disk. A replay is
         // just another view of the same win, including for pre-animation saves.
@@ -72,22 +75,25 @@ namespace LostDrive
         void Cheers(float cx,float cy,float size,float time)
         {
             // Individual letters follow a shallow arch and settle in one wave.
-            float start=cx-size*1.72f;
+            var cheerLetters=CheersByLanguage[language];
+            if(language==1)size*=.86f;
+            float start=cx-size*((cheerLetters.Length-1)*.379f-.105f);
             for(int i=0;i<cheerLetters.Length;i++)
             {
-                float k=Clamp01((time-.035f*i)/.34f),curve=(i-2.25f)/2.5f;
+                float k=Clamp01((time-.035f*i)/.34f),curve=(i-(cheerLetters.Length-1)*.45f)/2.5f;
                 float bounce=Sin(k*PI);
-                float x=start+size*(i*.758f-(i==5?.21f:0));
+                float x=start+size*(i*.758f-(i==cheerLetters.Length-1?.21f:0));
                 float y=cy+size*(.17f*curve*curve+.28f*(1-k)-.13f*bounce);
                 int font=RoundToInt(size*(.66f+.34f*k+.22f*bounce));
                 var m=GUI.matrix;
                 GUIUtility.RotateAroundPivot(curve*(9+6*bounce),new Vector2(x,y));
                 var r=Centred(x,y+size*.095f,size*1.3f,size*1.55f);
-                Center(r,cheerLetters[i],font,Ink);
+                string letter=language==3?phrases.Shape(cheerLetters[i]):cheerLetters[i];
+                Center(r,letter,font,Ink);
                 r.y-=size*.046f;
-                Center(r,cheerLetters[i],font,Rgb(0xdc7924));
+                Center(r,letter,font,Rgb(0xdc7924));
                 r.y-=size*.049f;
-                Center(r,cheerLetters[i],font,Color.Lerp(Rgb(0xffdf68),Cream,bounce));
+                Center(r,letter,font,Color.Lerp(Rgb(0xffdf68),Cream,bounce));
                 GUI.matrix=m;
             }
         }

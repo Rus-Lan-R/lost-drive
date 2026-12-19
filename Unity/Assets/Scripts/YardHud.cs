@@ -22,6 +22,7 @@ namespace LostDrive
         {
             bold=Resources.Load<Font>("Fonts/RussoOne-Regular");
             body=Resources.Load<Font>("Fonts/PT_Sans-Web-Regular");
+            InitLanguage();
             foreach(var item in Resources.LoadAll<Texture2D>("Icons"))icons[item.name]=item;
             Layout();
         }
@@ -51,6 +52,8 @@ namespace LostDrive
             label.normal.textColor=c;
             label.alignment=anchor;
             label.wordWrap=wrap;
+            str=phrases.Get(str);
+            FitTranslation(r,str,size,wrap);
             GUI.Label(r,str,label);
         }
         void Center(Rect r,string str,int size,Color c,bool title=true)=>Text(r,str,size,c,title,TextAnchor.MiddleCenter);
