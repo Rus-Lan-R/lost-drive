@@ -1,0 +1,22 @@
+{
+  "name": "lost-drive",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "assets": "node scripts/catalog.mjs && node scripts/icons.mjs && node scripts/power-icons.mjs && node scripts/upgrade-icons.mjs && node scripts/file-gags.mjs && node scripts/shop-art.mjs && node scripts/export-models.mjs",
+    "test": "node scripts/export-models.mjs --check && node scripts/file-gags.mjs --check && node scripts/shop-art.mjs --check && node scripts/power-icons.mjs --check && bash scripts/check-csharp.sh",
+    "build": "bash scripts/unity.sh Build",
+    "preview": "python3 deploy/release.py prepare && python3 -m http.server 4182 --bind 127.0.0.1 --directory Unity/Build/Web",
+    "test:web": "node scripts/web-test.mjs"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/three": "0.180.0",
+    "playwright-core": "^1.62.1",
+    "three": "0.180.0"
+  }
+}

@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#faf3df" />
+    <title>LOST DRIVE — Как найти 8 000 BTC на свалке</title>
+    <style>
+      :root {
+        --ink: #2b302b;
+        --muted: #575746;
+        --teal: #08645e;
+        --paper: #fcf5e4;
+        --ochre: #e9aa31;
+        --rule: #cabb98;
+        font:
+          16px/1.43 'Avenir Next',
+          'Segoe UI',
+          Arial,
+          sans-serif;
+        color: var(--ink);
+        background: #ded5bc;
+        text-rendering: optimizeLegibility;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      article {
+        width: min(100%, 850px);
+        margin: clamp(0px, 3vw, 40px) auto;
+        padding: 36px 48px 28px;
+        background: var(--paper);
+        box-shadow: 0 12px 42px #3d301217;
+        border-top: 8px solid var(--ochre);
+      }
+      header,
+      footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+      }
+      header,
+      .kicker,
+      dt,
+      footer span {
+        color: var(--teal);
+        font:
+          700 0.76rem/1.35 'SFMono-Regular',
+          Consolas,
+          'Liberation Mono',
+          monospace;
+        text-transform: uppercase;
+        letter-spacing: 0.072em;
+      }
+      header {
+        padding-bottom: 12px;
+        border-bottom: 2px solid var(--ink);
+      }
+      header span:last-child {
+        color: var(--muted);
+        text-align: right;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      ol,
+      dl,
+      dd {
+        margin: 0;
+      }
+      h1 {
+        font:
+          1000 clamp(2.9rem, 9vw, 5.1rem)/1 'Arial Black',
+          'Avenir Next',
+          system-ui,
+          sans-serif;
+        letter-spacing: -0.075em;
+        margin: 0.05em 0 0.16em -0.04em;
+      }
+      h1 span {
+        color: var(--teal);
+      }
+      h2 {
+        font-size: 1.38rem;
+        letter-spacing: -0.038em;
+        line-height: 1.18;
+        margin: 0 0 0.45em;
+      }
+      h3 {
+        font-size: 1.05rem;
+        line-height: 1.25;
+        margin-bottom: 0.35em;
+        letter-spacing: -0.025em;
+      }
+      .intro {
+        display: grid;
+        grid-template-columns: 1fr 23%;
+        gap: 1.1rem;
+        align-items: center;
+        padding: 1.3rem 0 0.9rem;
+      }
+      .intro p {
+        font:
+          italic 1.47rem/1.22 Georgia,
+          'Times New Roman',
+          serif;
+        max-width: 27em;
+        text-wrap: balance;
+      }
+      .drive {
+        display: block;
+        width: 100%;
+        max-height: 154px;
+        transform: rotate(8deg);
+      }
+      .yard {
+        display: block;
+        width: 100%;
+        height: clamp(148px, 21vw, 184px);
+        margin-top: 1.05rem;
+        object-fit: cover;
+        object-position: 50% 51%;
+      }
+      .pdf {
+        color: var(--teal);
+        background: transparent;
+        border: 1px solid var(--teal);
+      }
+      .pdf:hover {
+        color: white;
+      }
+      .premise {
+        font-size: 1.01rem;
+        text-wrap: pretty;
+      }
+      section {
+        border-top: 1px solid var(--rule);
+        padding-top: 1.12rem;
+        margin-top: 1.18rem;
+      }
+      ol {
+        list-style: none;
+        padding: 0;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1.55rem;
+      }
+      li {
+        position: relative;
+        padding-top: 1.95rem;
+      }
+      .kicker {
+        position: absolute;
+        left: 0;
+        top: 0;
+        display: flex;
+        gap: 0.75rem;
+        align-items: center;
+        width: 100%;
+      }
+      .kicker::after {
+        content: '';
+        height: 3px;
+        background: var(--ochre);
+        flex: 1;
+      }
+      li p,
+      dd,
+      .production p {
+        font-size: 0.925rem;
+        line-height: 1.42;
+        color: var(--muted);
+        text-wrap: pretty;
+      }
+      .commercial {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1.6rem;
+      }
+      .commercial p {
+        font-size: 0.955rem;
+        text-wrap: pretty;
+      }
+      .commercial div + div {
+        border-left: 1px solid var(--rule);
+        padding-left: 1.5rem;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: 8.4em 1fr;
+        gap: 0.46rem 0.5rem;
+      }
+      dt {
+        padding-top: 0.25em;
+      }
+      .production {
+        padding: 1rem 1.15rem;
+        background: #f1e6c9;
+        border-top: none;
+        border-left: 4px solid var(--ochre);
+      }
+      .production h2 {
+        font-size: 1.07rem;
+        letter-spacing: -0.018em;
+      }
+      footer {
+        margin-top: 1.17rem;
+      }
+      footer a {
+        color: #fff;
+        font-size: 0.9rem;
+        font-weight: 800;
+        padding: 0.65rem 1.1rem;
+        border-radius: 0.38rem;
+        text-decoration: none;
+        background: var(--teal);
+      }
+      footer a:hover {
+        background: #16433e;
+      }
+      footer a:focus-visible {
+        outline: 3px solid var(--ochre);
+        outline-offset: 3px;
+      }
+      footer a b {
+        font-size: 1.06em;
+        margin-left: 0.35em;
+      }
+      @media screen and (max-width: 760px) {
+        article {
+          margin: 0;
+          padding: 1.5rem 1.3rem;
+        }
+        .intro {
+          grid-template-columns: 1fr 18%;
+          gap: 0.25rem;
+        }
+        .intro p {
+          font-size: 1.2rem;
+        }
+        header,
+        .kicker,
+        dt,
+        footer span {
+          font-size: 0.69rem;
+        }
+        h1 {
+          font-size: 9.2vw;
+        }
+        .commercial,
+        ol {
+          grid-template-columns: 1fr;
+          gap: 1.2rem;
+        }
+        .commercial div + div {
+          border: none;
+          padding: 0;
+        }
+        dl {
+          grid-template-columns: 1fr;
+          gap: 0.15rem;
+        }
+        dd + dt {
+          margin-top: 0.6rem;
+        }
+        .drive {
+          align-self: start;
+        }
+        footer {
+          flex-wrap: wrap;
+        }
+      }
+      @page {
+        size: A4 portrait;
+        margin: 10mm 13mm;
+      }
+      @media print {
+        :root {
+          font-size: 10pt;
+          background: white;
+          print-color-adjust: exact;
+          -webkit-print-color-adjust: exact;
+        }
+        article {
+          width: 100%;
+          margin: 0;
+          padding: 4mm 0 0;
+          box-shadow: none;
+          border-top-width: 4px;
+          background: white;
+        }
+        h1 {
+          font-size: 47pt;
+        }
+        .intro {
+          padding: 1rem 0 0.6rem;
+        }
+        .drive {
+          max-height: 33mm;
+        }
+        .intro p {
+          font-size: 15pt;
+        }
+        section {
+          padding-top: 2.6mm;
+          margin-top: 3.3mm;
+          break-inside: avoid;
+        }
+        .production {
+          padding: 2.5mm 3.5mm;
+        }
+        footer {
+          margin-top: 3.5mm;
+        }
+        .yard {
+          height: 33mm;
+          margin-top: 3mm;
+        }
+        .pdf {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <article>
+      <header>
+        <span>Игровой прототип</span>
+        <span>3D-симулятор · один игрок</span>
+      </header>
+
+      <div class="intro">
+        <div>
+          <h1>LOST <span>DRIVE</span></h1>
+          <p>Я купил свалку, чтобы найти свой диск. Теперь мне платят за то, чтобы мусора стало больше.</p>
+        </div>
+        <svg
+          class="drive"
+          aria-hidden="true"
+          viewBox="0 0 164 164"
+          fill="none"
+          stroke="#28342e"
+          stroke-width="3.6"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+        >
+          <path d="m30 21 103-2 13 10v115l-9 8-103 2-12-8z" fill="#875125" />
+          <path d="M25 12h102l11 10v114l-9 10H25l-9-9V21Z" fill="#17887d" />
+          <path d="M36 25h79l10 10v81H29V32Z" fill="#094c4b" />
+          <circle cx="75" cy="70" r="40" fill="#f5ebd1" />
+          <path
+            d="m75 70-31-21a38 38 0 0 1 21-15Zm0 0 31 21a38 38 0 0 1-21 15Z"
+            fill="#edb549"
+            stroke="none"
+          />
+          <circle cx="75" cy="70" r="11" fill="#95b4ae" />
+          <circle cx="75" cy="70" r="3.8" fill="#28342e" />
+          <path d="m108 110-10-49 19 45Z" fill="#d6d1af" />
+          <circle cx="114" cy="109" r="10" fill="#f6ad30" />
+          <path d="M37 146v-19h56v19M107 146v-15h14v15" fill="#29352e" />
+          <path d="M44 134v9m8-9v9m8-9v9m8-9v9m8-9v9m8-9v9m30-6v6" stroke="#ffd079" />
+          <g fill="#f8d890">
+            <circle cx="25" cy="21" r="3.6" />
+            <circle cx="128" cy="22" r="3.6" />
+            <circle cx="25" cy="136" r="3.6" />
+            <circle cx="129" cy="135" r="3.6" />
+          </g>
+          <path d="M9 62v18M1 71h16M144 4v22m-10-11h20" stroke="#df8c1e" stroke-width="5" />
+        </svg>
+      </div>
+      <p class="premise">
+        В 2013 году я выбросил жёсткий диск с ключом к <b>8&nbsp;000&nbsp;BTC</b>. Через тринадцать лет на последние
+        деньги купил свалку, куда его увезли. У меня есть лопата, рюкзак и старый компьютер. У ворот уже
+        сигналит мусоровоз. За первую разгрузку дадут <b>$50</b>. А я только что расчистил проход.
+      </p>
+      <img class="yard" src="yard.png" alt="Игрок с тележкой между тремя конвейерами. Роборуки собирают мусор с края кучи." />
+
+      <section>
+        <h2>От первой банки до собственной фабрики</h2>
+        <ol>
+          <li>
+            <span class="kicker">01</span>
+            <h3>Расчисти проход</h3>
+            <p>
+              Вытащи шину, и по склону посыплется хлам. Сдай металл на переработку. Купить рюкзак
+              побольше или взять магнит, чтобы собирать банки на ходу?
+            </p>
+          </li>
+          <li>
+            <span class="kicker">02</span>
+            <h3>Запусти конвейер</h3>
+            <p>
+              Машины везут новые отходы. Поставь на краю кучи роборуку, протяни ленту до приёмки.
+              Днём заряди роботов от солнца, и они заработают тебе денег, пока ты спишь.
+            </p>
+          </li>
+          <li>
+            <span class="kicker">03</span>
+            <h3>Проверь находку</h3>
+            <p>
+              Найди в журнале сектор разгрузки за 2013 год. Поймай сигнал детектора, откопай диск
+              и подключи к компьютеру. В папке «На пенсию» лежат 37 миллионов крысиков. Это 37 центов.
+            </p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="commercial">
+        <div>
+          <h2>А если повезёт сразу?</h2>
+          <p>
+            Диск лежит на карте с первой секунды. После победы свалка остаётся у игрока. За восемь
+            уровней можно собрать парк машин, раздать роботам участки и связать их сетью конвейеров.
+          </p>
+        </div>
+        <div>
+          <h2>Аудитория и выпуск в Steam</h2>
+          <p>
+            Любителей раскопок увлечёт охота за диском, а любителей автоматизации — задача разобрать
+            гору за ночь. Планирую платную игру для одного игрока. В бесплатной демоверсии можно будет
+            запустить первую ленту и проверить диск.
+          </p>
+        </div>
+      </section>
+
+      <section>
+        <h2>Как уложиться в шесть месяцев</h2>
+        <dl>
+          <dt>Месяцы 1–2</dt>
+          <dd>Отладить физику куч, управление и сохранения. Проверить обучение на одной карте.</dd>
+          <dt>Месяцы 3–4</dt>
+          <dd>Добавить истории на дисках и контракты. Выпустить демоверсию в Steam.</dd>
+          <dt>Месяцы 5–6</dt>
+          <dd>Собрать отзывы, настроить баланс, перевести на английский. Тесты и релиз на Windows.</dd>
+        </dl>
+      </section>
+
+      <section class="production">
+        <h2>Как я делал прототип</h2>
+        <p>
+          Я придумал историю с покупкой свалки. Во время игры заметил, что роботы толпятся у одной кучи,
+          и придумал, как назначать им участки. С ImageGen я искал визуальный стиль, с Codex создавал
+          игровые механики, генераторы 3D-моделей и тесты.
+        </p>
+      </section>
+      <footer>
+        <span>Unity 6 · C# · WebGL</span>
+        <a class="pdf" href="onepager.pdf">PDF · 1 страница</a>
+        <a href="https://lost-drive.warnify.org/">Играть на lost-drive.warnify.org <b aria-hidden="true">→</b></a>
+      </footer>
+    </article>
+  </body>
+</html>

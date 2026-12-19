@@ -1,0 +1,6 @@
+* text=auto eol=lf
+Unity/Build/Web/Build/* binary linguist-generated=true
+*.bytes binary
+*.ttf binary
+*.png binary
+*.pdf binary

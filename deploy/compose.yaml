@@ -1,0 +1,48 @@
+name: lost-drive
+services:
+  web:
+    image: nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
+    entrypoint: ["nginx", "-c", "/etc/nginx/lost-drive.conf", "-g", "daemon off;"]
+    user: "101:101"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,nosuid,noexec,size=8m
+    volumes:
+      - ./releases:/srv/releases:ro
+      - ./nginx.conf:/etc/nginx/lost-drive.conf:ro
+    networks: [game]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 30s
+      start_period: 4s
+      timeout: 4s
+      retries: 3
+    logging:
+      driver: local
+      options: { max-size: "5m", max-file: "2" }
+  tunnel:
+    image: cloudflare/cloudflared@sha256:4955524aeaa379e154023d5a027c250f7b35041a2e7e950cf13f144bc9b9c5ba
+    user: "${TUNNEL_UID}:${TUNNEL_GID}"
+    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/tunnel"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    secrets: [tunnel]
+    depends_on:
+      web:
+        condition: service_healthy
+    networks: [edge, game]
+    logging:
+      driver: local
+      options: { max-size: "5m", max-file: "2" }
+networks:
+  game:
+    internal: true
+  edge: {}
+secrets:
+  tunnel:
+    file: ./secrets/tunnel

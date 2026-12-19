@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#262226">
+  <meta name="description" content="Найди диск с ключом от кошелька на 8 000 BTC и построй бизнес на чужом хламе.">
+  <title>Lost Drive · В поисках 8 000 BTC</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='1' width='24' height='30' rx='5' fill='%232c7275'/%3E%3Ccircle cx='16' cy='13' r='9' fill='%23ffcb55'/%3E%3Ccircle cx='16' cy='13' r='3' fill='%23252227'/%3E%3Cpath stroke='%23fff4da' stroke-width='3' d='M9 26h14'/%3E%3C/svg%3E">
+  <style>
+    * { box-sizing:border-box }
+    [hidden] { display:none !important }
+    html, body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; background:#262226 }
+    body { color:#fff2d6; font:500 16px/1.48 system-ui, sans-serif; -webkit-text-size-adjust:100%; user-select:none; -webkit-user-select:none }
+    main { position:fixed; inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px) }
+    canvas { display:block; width:100%; height:100%; touch-action:none; outline:none; -webkit-touch-callout:none }
+    #loader { position:absolute; inset:0; display:grid; overflow:auto; text-align:center; padding:18px;
+      background:radial-gradient(ellipse at 50% 38%, #5d4032 0, #382e2b 32%, transparent 70%),
+                 linear-gradient(#262226 50%, #50372f) }
+    #yard { position:fixed; width:100%; height:min(32vh,25vw); bottom:0; left:0; pointer-events:none }
+    article { position:relative; margin:auto; width:min(100%, 560px, 88vw) }
+    svg { display:block; margin:auto; overflow:visible }
+    #disk { width:min(64vw, 47vh, 300px); filter:drop-shadow(0 8px 0 #1d161944) }
+    h1 { margin:0 }
+    h1 svg { width:min(100%, 83vh); filter:drop-shadow(0 5px 0 #21181b) }
+    p { max-width:46ch; margin:clamp(14px,3vh,28px) auto; color:#ebdccc; text-wrap:balance; font-size:clamp(15px,2.25vh,19px) }
+    strong { color:#ffca57; white-space:nowrap; font-weight:800 }
+    #status { width:min(350px,90%); margin:clamp(20px,5vh,48px) auto 0 }
+    #caption { display:flex; justify-content:space-between; align-items:baseline; font-size:12px; font-weight:800;
+      text-transform:uppercase; letter-spacing:.13em; text-shadow:0 1px 3px #1c1616 }
+    #percent { color:#ffcb56; font-size:15px; letter-spacing:0; font-variant-numeric:tabular-nums }
+    #track { height:17px; margin-top:9px; padding:3px; background:#211b20; border-radius:6px; box-shadow:0 2px 0 #ffc86935 }
+    #fill { height:100%; border-radius:3px; transform-origin:left; transform:scaleX(0); transition:transform .15s linear;
+      background:repeating-linear-gradient(-55deg,transparent 0 11px,#b762173a 11px 18px),linear-gradient(#ffe590,#ffad27) }
+    #platter { transform-origin:119px 79px; animation:spin 4s linear infinite }
+    @keyframes spin { to { transform:rotate(360deg) } }
+    @media (prefers-reduced-motion:reduce) { #platter { animation:none } #fill { transition:none } }
+    #error { margin:20px auto 0; max-width:95%; font-size:15px }
+    #reason { max-height:22vh; overflow:auto; overflow-wrap:anywhere; color:#f4dfca; user-select:text; -webkit-user-select:text; margin:8px auto 14px }
+    button { background:#ffbf40; border:0; border-radius:10px; color:#30232a; box-shadow:0 4px 0 #b66b23; padding:12px 22px; font:800 15px system-ui; cursor:pointer }
+    button:active { transform:translateY(2px); box-shadow:0 2px 0 #b66b23 }
+    @media (max-height:510px) and (orientation:landscape) {
+      article { display:grid; width:min(780px, 86vw); grid-template-columns:34% 62%; column-gap:4%; align-items:center }
+      #disk { width:100%; grid-row:1/4 }
+      h1 svg { width:min(100%,100vh) }
+      p { font-size:clamp(13px,4.2vh,17px); margin:12px auto }
+      #status, #error { margin-top:0 }
+    }
+    @media (max-width:380px) { #status { width:100% } #caption { letter-spacing:.06em } }
+  </style>
+</head>
+<body>
+<main>
+  <canvas id="unity-canvas" width="960" height="540" tabindex="0" aria-label="Lost Drive. Движение — WASD, бег — Shift, копать — левая кнопка мыши или пробел, действие — E, инструменты — иконки внизу или клавиши 1–7, груз — Tab, продукты — G, достижения — J, улучшения — U."></canvas>
+  <section id="loader" aria-labelledby="title">
+    <!-- The yard is backlit behind the two scrap heaps. -->
+    <svg id="yard" aria-hidden="true" viewBox="0 0 1440 280" preserveAspectRatio="none">
+      <path fill="#322728" d="M0 128h180v42l67-26 71 23v49l108 6 66 31h422l99-23 77-3 48-21 109-16 55-35h138v125H0Z"/>
+      <g fill="none" stroke="#292227">
+        <path stroke-width="10" d="M99 202 88 49m-32 25 66-5m-59 25 55-4m178 143 11-119m-22 14 43 4"/>
+        <path stroke-width="2" d="M-12 45q29 37 72 27 123 105 230 56m-307-58q30 33 82 23 144 112 258 38"/>
+        <path stroke-width="9" d="M1374 179 1241 45l-16 6 108 142m-12-64 2 47m-34-80 1 40m-32-71 2 38"/>
+        <path stroke-width="3" d="M1228 47v61m0-53 120-39 36 136m-156-44-21 27m21-27 23 27"/>
+      </g>
+      <g fill="#241f23">
+        <path d="M1202 131h54l6 16h-68zm89 68 5-39 44-20h74v66zM0 121l44 7 6-12 62 21 21 22 75 9 38 27 36-6 21 27 53-7 50 32 55-2 38 19 172 21H0Zm1440 22-70 30-51-6-37 26-39-16-52 25-79 6-30 24-99 6-37 22-208 20h702Z"/>
+        <path fill-rule="evenodd" transform="rotate(13 200 160)" d="M121 176v-28l29-8 26-27h53l20 24 32 9 4 30Zm49-38h30v-18h-14Zm39 0h30l-16-18h-14Z"/>
+        <path d="m1090 219-23-49 33-14 23 54zm42-9 11-39 33 10-9 36z"/>
+      </g>
+      <g fill="none" stroke="#241f23" stroke-width="11">
+        <circle cx="133" cy="142" r="17"/><circle cx="351" cy="208" r="21"/><circle cx="1198" cy="182" r="20"/>
+      </g>
+    </svg>
+    <article>
+      <svg id="disk" aria-hidden="true" viewBox="0 0 260 188" stroke-linejoin="round" stroke-linecap="round">
+        <defs>
+          <linearGradient id="silver" x2=".7" y2="1">
+            <stop stop-color="#fff9dd"/><stop offset=".5" stop-color="#adc5c3"/><stop offset="1" stop-color="#668589"/>
+          </linearGradient>
+          <path id="spark" d="M0-12 3-3 10 0 3 3 0 12-3 3-10 0-3-3Z"/>
+          <g id="bolt"><circle r="4" fill="#bdd3ca" stroke="#26383b" stroke-width="2"/><path d="M-1.6 1.6 1.6-1.6" stroke="#516064" stroke-width="1.6"/></g>
+        </defs>
+        <g fill="#ffca57">
+          <use href="#spark" x="42" y="66"/><use href="#spark" x="206" y="40"/>
+          <use href="#spark" transform="translate(225 65) scale(.5)"/><use href="#spark" transform="translate(62 31) scale(.46)"/>
+          <circle cx="31" cy="113" r="3"/><circle cx="228" cy="102" r="3"/>
+        </g>
+        <g transform="rotate(-14 120 95)" stroke="#201e23">
+          <rect x="63" y="22" width="117" height="146" rx="13" fill="#263b42" stroke-width="6"/>
+          <path d="M68 144h107v12q0 8-10 8H78q-10 0-10-8Z" fill="#17262c" stroke="none"/>
+          <path d="M84 159h29m7 0h35" stroke="#f5ae43" stroke-width="6" stroke-dasharray="1 5"/>
+          <rect x="63" y="14" width="117" height="143" rx="12" fill="#4ab7a7" stroke-width="5"/>
+          <rect x="69" y="20" width="105" height="130" rx="8" fill="#285c60" stroke="#a2e0c0" stroke-width="2"/>
+          <path d="M72 105v31l16 11h50l-27-23Z" fill="#238478" stroke="none"/>
+          <circle cx="119" cy="79" r="47" fill="url(#silver)" stroke-width="4"/>
+          <g id="platter" stroke="none">
+            <path d="M119 79 78 62Q87 40 108 36Zm0 0 42 15q-8 23-30 28Z" fill="#fff7db" opacity=".86"/>
+            <path d="M119 79 136 38l10 6Zm0 0-15 42-9-5Z" fill="#506d7a" opacity=".57"/>
+            <circle cx="119" cy="79" r="37" fill="none" stroke="#f5ffec" opacity=".55"/>
+          </g>
+          <circle cx="119" cy="79" r="14" fill="#477375" stroke-width="3"/>
+          <circle cx="119" cy="79" r="6" fill="#fff5ca" stroke-width="2"/>
+          <path d="m151 127-19-30 8-9 23 28Z" fill="#e2a64b" stroke-width="4"/>
+          <circle cx="158" cy="123" r="12" fill="url(#silver)" stroke-width="4"/>
+          <use href="#bolt" x="158" y="123"/><use href="#bolt" x="78" y="29"/><use href="#bolt" x="165" y="29"/><use href="#bolt" x="78" y="141"/>
+          <path d="M90 134h22m-22 7h12" stroke="#b9e2c9" stroke-width="3"/>
+        </g>
+        <g transform="translate(187 133) rotate(14)">
+          <circle cy="4" r="32" fill="#ba661c" stroke="#292026" stroke-width="5"/>
+          <circle r="31" fill="#ffcb47" stroke="#292026" stroke-width="4"/>
+          <circle r="24.5" fill="#ee9123" stroke="#fff197" stroke-width="2"/>
+          <path d="M-12-13H2q18 0 8 12Q26 13 3 13h-15m4-25v24M-7-1H4m-7-17v5m8-5v5M-3 13v5m8-5v5" fill="none" stroke="#fff6c9" stroke-width="4.5"/>
+        </g>
+      </svg>
+      <h1 id="title" aria-label="Lost Drive">
+        <svg viewBox="0 0 500 85" aria-hidden="true">
+          <defs>
+            <path id="lost" fill-rule="evenodd" d="M0 0h18v52h25v16H0ZM48 9l9-9h34l9 9v50l-9 9H57l-9-9Zm18 7v36h16V16ZM106 9l9-9h40v16h-31v10h22l9 9v24l-9 9h-40V52h31V42h-22l-9-9ZM161 0h50v16h-16v52h-18V16h-16Z"/>
+            <path id="drive" fill-rule="evenodd" d="M230 0h41l12 12v44l-12 12h-41Zm18 16v36h14l3-3V19l-3-3ZM289 0h43l9 9v25l-10 10 12 24h-20l-11-23h-5v23h-18Zm18 16v14h16V16ZM348 0h18v68h-18ZM371 0h19l10 46 10-46h19l-18 68h-23ZM433 0h48v16h-30v10h25v15h-25v11h30v16h-48Z"/>
+          </defs>
+          <g transform="translate(16 4) skewX(-10)">
+            <use href="#lost" y="7" fill="#aa7650"/><use href="#drive" y="7" fill="#b65d22"/>
+            <use href="#lost" fill="#fff3d4"/><use href="#drive" fill="#ffc342"/>
+          </g>
+        </svg>
+      </h1>
+      <p id="story">Программист добыл <strong>8 000 BTC</strong>, а потом случайно выбросил диск с&nbsp;ключом от&nbsp;кошелька. На&nbsp;последние деньги он купил всю свалку.</p>
+      <div id="status">
+        <div id="caption"><span>Открываем ворота</span><span id="percent">0%</span></div>
+        <div id="track" role="progressbar" aria-label="Загрузка игры" aria-valuenow="0"><div id="fill"></div></div>
+      </div>
+      <div id="error" role="alert" hidden>
+        <b>Не удалось запустить игру</b>
+        <div id="reason"></div>
+        <button type="button" id="retry">Попробовать снова</button>
+      </div>
+      <noscript>Чтобы запустить игру, включите JavaScript.</noscript>
+    </article>
+  </section>
+</main>
+<script type="module">
+  const byId = id => document.getElementById(id);
+  const canvas = byId('unity-canvas');
+  const splash = byId('loader');
+  const errorBox = byId('error');
+
+  document.addEventListener('contextmenu', event => event.preventDefault());
+  byId('retry').onclick = () => location.reload();
+
+  function fail(reason) {
+    console.error(reason);
+    if (!errorBox.hidden) return;
+    splash.hidden = false;
+    byId('status').hidden = byId('story').hidden = true;
+    byId('reason').textContent = String(reason);
+    errorBox.hidden = false;
+    byId('retry').focus();
+  }
+
+  function progress(value) {
+    const fraction = Math.max(0, Math.min(1, value));
+    const percent = Math.round(100 * fraction);
+    byId('fill').style.transform = 'scaleX(' + fraction + ')';
+    byId('percent').textContent = percent + '%';
+    byId('track').setAttribute('aria-valuenow', percent);
+  }
+
+  async function launch() {
+    try {
+      window.unityInstance = await window.createUnityInstance(canvas, {
+        dataUrl: '__DATA__',
+        frameworkUrl: '__FRAMEWORK__',
+        codeUrl: '__WASM__',
+        streamingAssetsUrl: 'StreamingAssets',
+        companyName: 'Lost Drive',
+        productName: 'Lost Drive',
+        productVersion: '1.0',
+        matchWebGLToCanvasSize: true,
+        autoSyncPersistentDataPath: true,
+        devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+        showBanner(message, type) {
+          if (type === 'error') fail(message);
+          else console.warn(message);
+        }
+      }, progress);
+      if (!errorBox.hidden) return;
+      splash.hidden = true;
+      canvas.focus({preventScroll:true});
+    } catch (error) {
+      fail(error);
+    }
+  }
+
+  if (location.protocol === 'file:') {
+    fail('Откройте сборку через локальный веб-сервер. Браузер блокирует загрузку игры прямо из папки.');
+  } else {
+    const loader = document.createElement('script');
+    loader.src = '__LOADER__';
+    loader.onload = launch;
+    loader.onerror = () => fail('Не удалось загрузить файлы игры. Проверьте соединение и повторите попытку.');
+    document.body.appendChild(loader);
+  }
+</script>
+</body>
+</html>

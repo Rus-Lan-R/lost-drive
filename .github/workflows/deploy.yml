@@ -1,0 +1,61 @@
+name: Deploy Lost Drive
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lost-drive-production
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/master' && github.repository == 'Rus-Lan-R/lost-drive'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify sources, build hashes and player URLs
+        run: python3 deploy/release.py prepare
+      - name: Check JavaScript and WebAssembly
+        working-directory: Unity/Build/Web/Build
+        run: |
+          node --check Web.loader.js
+          node --check Web.framework.js
+          node -e "new WebAssembly.Module(require('node:fs').readFileSync('Web.wasm'))"
+
+  deploy:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Publish the verified master revision
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_KEY: ${{ secrets.VPS_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          printf '%s\n' "$VPS_KEY" > "$tmp/id"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$tmp/known_hosts"
+          ssh -T -i "$tmp/id" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o UserKnownHostsFile="$tmp/known_hosts" -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
+            "$VPS_USER@$VPS_HOST" "$GITHUB_SHA"
+      - name: Verify the public game and onepager
+        run: |
+          set -euo pipefail
+          site=https://lost-drive.warnify.org
+          curl -fsS --retry 3 --max-time 15 "$site/version.json?check=$GITHUB_SHA" | jq -e --arg sha "$GITHUB_SHA" '.commit == $sha'
+          curl -fsS --retry 3 --max-time 15 "$site/" | grep 'Build/Web.wasm?v='
+          curl -fsS --retry 3 --max-time 15 "$site/onepager.html" | grep 'onepager.pdf'

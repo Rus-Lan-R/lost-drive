@@ -1,0 +1,488 @@
+using UnityEngine;
+using static UnityEngine.Mathf;
+using static LostDrive.Catalog;
+
+namespace LostDrive
+{
+    public static partial class Conveyor
+    {
+        public const int Price = 145, PriceStep = 15;
+        public const float HalfWidth = .7f, HalfDepth = 2f;
+        public const float Port = HalfDepth - .05f;
+        // The opening runs across the deck, with the final 80 cm at each
+        // end reserved for the support frame and the descending ramp.
+        public const float Lift = 2.85f, Opening = 1.2f;
+        public static bool Raised(Game g, int index) => index == 0 ? g.s.conveyorRaised :
+            index > 0 && index <= g.s.extensions.Count && g.s.extensions[index-1].raised;
+        public static float Elevation(Game g, int index) => Raised(g,index) ? Lift : 0;
+        const float BinReach = 3.65f, SectionReach = 2.6f;
+
+        // The first outlet normally feeds the bin. If only independent lines
+        // remain, the first of their built-in receivers occupies slot zero.
+        public const int Local = -2;
+        public static int Count(Game g) => g.Has("conveyor") && !g.s.baseStored ? 1 + g.s.extensions.Count : 0;
+        // Removing hardware never rolls the price of the next paid purchase back.
+        static int Owned(Game g) => Count(g) + g.s.spareBelts + g.s.spareLines + (g.s.baseStored ? 1 : 0);
+        public static int LinePrice(Game g) => g.s.spareLines > 0 ? 0 : gear["conveyor"].price + PriceStep * Owned(g);
+        static int SectionQuote(Game g, int ahead)
+        {
+            int stock = g.s.spareBelts + (g.s.baseStored ? 1 : 0);
+            if (ahead < stock) return 0;
+            return Price + PriceStep * Max(0,Owned(g)-1 + ahead-stock);
+        }
+        public static int NextPrice(Game g) => SectionQuote(g,0);
+        public static int AfterNextPrice(Game g) => SectionQuote(g,1);
+        public static bool CanExtend(Game g) => Count(g) > 0 && g.money >= NextPrice(g);
+
+        public static int Receiver(Game g, int index, int parent = -1)
+        {
+            if (index <= 0) return index == 0 && g.s.baseLocal ? Local : -1;
+            if (index > g.s.extensions.Count)
+                return parent == Local || (parent >= 0 && parent < index) ? parent : index-1;
+            int saved = g.s.extensions[index-1].receiver;
+            if (saved == Local) return Local;
+            return saved > 0 && saved <= index ? saved-1 : index-1;
+        }
+
+        public static bool HasFeeder(Game g, int section, int except=-1)
+        {
+            for(int i=section+1, n=Count(g); i<n; i++)
+                if(i!=except && Receiver(g,i)==section) return true;
+            return false;
+        }
+
+        // Saves originally hold octants 0..7. Reserve a disjoint range for
+        // exact headings so old saves and callers passing wrapped steps still work.
+        const int Fine = 1000;
+        public static int NormalizeTurns(int turns) => turns >= Fine && turns < Fine+360 ? turns : turns & 7;
+        public static int Turns(Game g, int index = 0) =>
+            NormalizeTurns(index == 0 ? g.s.conveyorTurns : g.s.extensions[index - 1].turns);
+        public static float Degrees(int turns) =>
+            turns >= Fine && turns < Fine+360 ? turns-Fine : (turns & 7)*45;
+        public static int Heading(float degrees)
+        {
+            int n = (RoundToInt(degrees)%360+360)%360;
+            return n%45 == 0 ? n/45 : Fine+n;
+        }
+        public static int TurnBy(int turns,int steps) => Heading(Degrees(turns)+45*steps);
+
+        // Local +x in yard coordinates. Rotate it a quarter turn to follow the arrows.
+        const float Diagonal = .7071067812f;
+        static readonly Vector2[] axes = {
+            new Vector2(1, 0), new Vector2(Diagonal, Diagonal),
+            new Vector2(0, 1), new Vector2(-Diagonal, Diagonal),
+            new Vector2(-1, 0), new Vector2(-Diagonal, -Diagonal),
+            new Vector2(0, -1), new Vector2(Diagonal, -Diagonal)
+        };
+
+        static Vector2 Center(Pos at) => new Vector2(at.x, at.z);
+        static Vector2 Axis(int turns)
+        {
+            if (turns < Fine) return axes[turns & 7];
+            float a = Degrees(turns)*Deg2Rad;
+            return new Vector2(Cos(a),Sin(a));
+        }
+        static Vector2 Forward(int turns)
+        {
+            Vector2 across=Axis(turns);
+            return new Vector2(-across.y,across.x);
+        }
+        // Yard x,z in a value type for fleet searches and moving drop targets.
+        internal static Vector2 Input(Game g, int index) =>
+            Center(Position(g, index)) - Port * Forward(Turns(g, index));
+        static Vector2 Target(Game g, int receiver) =>
+            receiver == -1 ? Center(bin) : Input(g, receiver);
+
+        public static Pos End(Pos at, int turns, bool output)
+        {
+            var end = Center(at) + (output ? Port : -Port) * Forward(turns);
+            return new Pos(end.x, end.y);
+        }
+
+        static bool Linked(int index, Vector2 output, Vector2 target)
+        {
+            float reach = index == 0 ? BinReach : SectionReach;
+            return (output - target).sqrMagnitude <= reach * reach;
+        }
+
+        // Map and world previews may be editing the receiving section as well.
+        public static bool Linked(int index, Pos output, Pos target) =>
+            Linked(index, Center(output), Center(target));
+        public static bool Linked(Game g, int index, Pos at, int turns, int parent = -1)
+        {
+            int receiver = Receiver(g,index,parent);
+            return receiver == Local || Linked(index, Center(at) + Port * Forward(turns), Target(g, receiver));
+        }
+
+        // When moving a junction, every branch that feeds it must still reach
+        // the new input. A disconnected sibling elsewhere is irrelevant.
+        static bool BreaksFeeders(Game g, int index, Vector2 input)
+        {
+            for(int i=index+1, n=Count(g); i<n; i++)
+            {
+                if(Receiver(g,i)!=index) continue;
+                Vector2 output=Center(Position(g,i))+Port*Forward(Turns(g,i));
+                if(!Linked(i,output,input)) return true;
+            }
+            return false;
+        }
+        public static bool BreaksFeeders(Game g,int index,Pos at,int turns) =>
+            BreaksFeeders(g,index,Center(at)-Port*Forward(turns));
+
+        public static bool Connected(Game g, int index)
+        {
+            if (index < 0 || index >= Count(g)) return false;
+            for (int i = index; i >= 0; i = Receiver(g,i))
+                if (!Linked(g, i, Position(g, i), Turns(g, i))) return false;
+            return true;
+        }
+
+        readonly struct Footprint
+        {
+            readonly Pos at;
+            readonly float c, s, extentX, extentZ;
+
+            public Footprint(Pos at, int turns)
+            {
+                this.at = at;
+                var axis = Axis(turns);
+                c = axis.x;
+                s = axis.y;
+                extentX = Abs(c) * HalfWidth + Abs(s) * HalfDepth;
+                extentZ = Abs(s) * HalfWidth + Abs(c) * HalfDepth;
+            }
+
+            public bool InsideYard => at != null && Abs(at.x) + extentX <= 46 &&
+                at.z - extentZ >= -50 && at.z + extentZ <= 24;
+
+            public bool Overlaps(Pos center, float radius)
+            {
+                float x = center.x - at.x, z = center.z - at.z;
+                float dx = Max(0, Abs(c*x + s*z) - HalfWidth);
+                float dz = Max(0, Abs(c*z - s*x) - HalfDepth);
+                return dx * dx + dz * dz <= radius * radius;
+            }
+
+            public bool Blocks(Pos point, float radius, bool elevated)
+            {
+                // Match YardObstacles: tangent contact and the centre of a
+                // raised bridge are walkable, including near rounded corners.
+                float x=point.x-at.x, z=point.z-at.z;
+                float along=Abs(c*z-s*x);
+                float dx=Max(0,Abs(c*x+s*z)-HalfWidth);
+                float dz=Max(0,along-HalfDepth);
+                if(elevated)dz=Max(dz,Opening-along);
+                radius-=.00001f;
+                return dx*dx+dz*dz < radius*radius;
+            }
+
+            bool Intersects(Pos building, float width, float depth)
+            {
+                // Separating axes of both the reserved building and the rotated belt.
+                float x = building.x - at.x, z = building.z - at.z;
+                return Abs(x) < extentX + width && Abs(z) < extentZ + depth &&
+                    Abs(c*x + s*z) < HalfWidth + Abs(c)*width + Abs(s)*depth &&
+                    Abs(c*z - s*x) < HalfDepth + Abs(s)*width + Abs(c)*depth;
+            }
+
+            public bool Intersects(Footprint other)
+            {
+                // Project both rectangles onto all four rail axes. Permit end-to-end
+                // contact, including the small rounding error on diagonal sections.
+                float x = other.at.x - at.x, z = other.at.z - at.z;
+                float cosine = Abs(c*other.c + s*other.s);
+                float sine = Abs(c*other.s - s*other.c);
+                float width = HalfWidth*(1 + cosine) + HalfDepth*sine - .0001f;
+                float depth = HalfDepth*(1 + cosine) + HalfWidth*sine - .0001f;
+                return Abs(c*x + s*z) < width && Abs(c*z - s*x) < depth &&
+                    Abs(other.c*x + other.s*z) < width && Abs(other.c*z - other.s*x) < depth;
+            }
+
+            public bool Occupied() =>
+                Intersects(Game.Grocer, 2.85f, 2.18f) || Intersects(Game.Counter, 2, .85f) ||
+                Intersects(trailer, 3.25f, 1.9f) || Intersects(pc, .9f, .8f) ||
+                Intersects(Game.Bed, 1.12f, .54f) || Intersects(bin, 1.9f, 1.8f) || Intersects(YardObstacles.WestFence, 1, 1.4f) ||
+                Intersects(YardObstacles.EastFence, 1, 1.4f) || Intersects(spots["home"], 1.3f, .5f) ||
+                Intersects(spots["sorter"], 1.2f, 1.2f) || Intersects(spots["crusher"], 1.2f, 1.2f) ||
+                Intersects(spots["house"], 2.2f, 1.7f) || Intersects(spots["workshop"], 2.2f, 1.7f) ||
+                Intersects(spots["fleet"], 1.4f, 3f) ||
+                Intersects(spots["solar"], 1.95f, 1.3f) || Intersects(spots["charger"], 1.1f, .85f) ||
+                Intersects(spots["fuelStation"], 1.95f, 1.35f) || Intersects(spots["incinerator"], 2.35f, 1.65f);
+
+            public bool Level(Ground ground)
+            {
+                float low = ground.Get(at.x, at.z), high = low;
+                for (int ix = -2; ix <= 2; ix++)
+                for (int iz = -4; iz <= 4; iz++)
+                {
+                    float u = ix * HalfWidth / 2, v = iz * HalfDepth / 4;
+                    float h = ground.Get(at.x + c*u - s*v, at.z + s*u + c*v);
+                    low = Min(low, h);
+                    high = Max(high, h);
+                    if (high - low > .5f) return false;
+                }
+                return true;
+            }
+
+            public bool BlocksTraffic()
+            {
+                // Three overlapping one-metre discs along the centreline cover both rails.
+                var point = new Pos();
+                for (int i = -1; i <= 1; i++)
+                {
+                    float v = i * 1.4f;
+                    point.x = at.x - s*v;
+                    point.z = at.z + c*v;
+                    if (TruckRoute.Reserved(point, 1f)) return true;
+                }
+                return false;
+            }
+        }
+
+        // Unity may deserialize an absent inline Pos as (0,0). Only trust an explicit placement.
+        public static Pos Position(Game g, int index = 0)
+        {
+            if (index > 0) return g.s.extensions[index - 1];
+            return g.s.hasConveyorPosition && new Footprint(g.s.conveyor, Turns(g)).InsideYard ?
+                g.s.conveyor : spots["conveyor"];
+        }
+
+        public static bool Overlaps(Pos at, Pos center, float radius, int turns = 0) =>
+            new Footprint(at, turns).Overlaps(center, radius);
+
+        public static bool OverlapsAny(Game g, Pos point, float radius)
+        {
+            float reach = HalfWidth + HalfDepth + Abs(radius);
+            for (int i = 0, n = Count(g); i < n; i++)
+            {
+                var at = Position(g, i);
+                if (Abs(point.x - at.x) > reach || Abs(point.z - at.z) > reach) continue;
+                if (Overlaps(at, point, radius, Turns(g, i))) return true;
+            }
+            return false;
+        }
+
+        // The player cannot walk out of a construction preview. Warn before
+        // placement, then let the normal collision solver step them aside.
+        public static bool NeedsClearance(Game g, Pos at, int turns, bool raised, BeltSection[] group=null)
+        {
+            if (group!=null)
+            {
+                foreach (var part in group)
+                    if (part!=null && NeedsClearance(g,part,part.turns,part.raised)) return true;
+                return false;
+            }
+            if (at==null) return false;
+            var belt=new Footprint(at,turns);
+            return belt.Blocks(g.p,.37f,raised) || g.Has("cart") && !Vehicle(g.s.tool) &&
+                belt.Blocks(g.motion.cart,.47f,raised);
+        }
+
+        // Resolve once against the final network, never a partially moved line.
+        static void ClearDeck(Game g)
+        {
+            YardObstacles.Resolve(g,g.p);
+            g.p.y=g.ground.Get(g.p.x,g.p.z);
+            g.motion.Stop();
+            g.motion.FollowCart(g,Vector2.zero);
+        }
+
+        public static string Problem(Game g, Pos at) => Problem(g, at, Turns(g));
+
+        public static string Problem(Game g, Pos at, int turns, int index = 0, bool? raised = null, BeltSection[] group = null)
+        {
+            int count = Count(g);
+            if (count == 0 && !g.Has("conveyor")) return "Сначала купи конвейер";
+            if (index < 0 || index > count) return "Выбери секцию";
+            var belt = new Footprint(at, turns);
+            if (!belt.InsideYard) return "Выбери место внутри ограды";
+            for (int i = 0; i < count; i++)
+            {
+                if (i == index) continue;
+                var moved = group?[i];
+                Pos other = (Pos)moved ?? Position(g, i);
+                if (Abs(other.x-at.x)>4.25f || Abs(other.z-at.z)>4.25f) continue;
+                if (belt.Intersects(new Footprint(other, moved?.turns ?? Turns(g, i))))
+                    return "Мешает секция №" + (i + 1);
+            }
+            if (belt.Overlaps(g.Saucer, Game.SaucerRadius)) return "Здесь лежит летающая тарелка";
+            if (belt.Occupied()) return "Здесь постройка или место под неё";
+            var trip=g.s.foodTrip;
+            if(trip.Waiting&&belt.Overlaps(trip.parcel,.68f))return "Сначала забери пакет";
+            if(trip.riding)
+                for(float d=0;d<trip.stop+.3f;d+=.35f)
+                {
+                    var q=CourierRoute.At(d);
+                    if(belt.Overlaps(new Pos(q.x,q.y),.83f))return "Сейчас здесь едет курьер";
+                }
+            foreach (var pad in pads)
+                if (belt.Overlaps(pad, 3.5f)) return "Оставь место для разгрузки";
+            if (!belt.Level(g.ground)) return "Выровняй площадку лопатой";
+            if (belt.BlocksTraffic()) return "Здесь проезд грузовика";
+            foreach (var piece in g.s.items)
+            {
+                if (piece.id == g.s.held) continue;
+                float radius = sizes[piece.kind].radius;
+                if (!belt.Overlaps(piece, radius)) continue;
+                if (piece.buried && (piece.kind == "disk" || piece.kind == "clue" ||
+                    g.ground.Get(piece.x, piece.z) - piece.y > radius * 1.6f)) continue;
+                return "Убери мусор с площадки";
+            }
+            return null;
+        }
+
+        static float Snap(float coordinate) => Round(coordinate * 4) * .25f;
+
+        public static Pos Suggest(Game g, Pos near) => Suggest(g, near, Turns(g));
+
+        public static Pos Suggest(Game g, Pos near, int turns, int index = 0, bool? raised = null)
+        {
+            if (near == null || !g.Has("conveyor")) return null;
+            var candidate = new Pos(Snap(near.x), Snap(near.z));
+            // Prefer a spot beside the player for automatic suggestions.
+            bool high=raised ?? Raised(g,index);
+            bool Free() => !NeedsClearance(g,candidate,turns,high) && Problem(g,candidate,turns,index,high)==null;
+            if (Free()) return candidate;
+            for (int ring = 1; ring <= 8; ring++)
+            {
+                float radius = ring * .75f;
+                int count = 8 * ring;
+                for (int i = 0; i < count; i++)
+                {
+                    float angle = 2 * PI * i / count;
+                    candidate.x = Snap(near.x + radius * Cos(angle));
+                    candidate.z = Snap(near.z + radius * Sin(angle));
+                    if (Free()) return candidate;
+                }
+            }
+            return null;
+        }
+
+        static Vector2 JointGap(Game g, int index, int receiver, Vector2 forward)
+        {
+            var gap = -forward * 2.5f;
+            if (receiver >= 0)
+            {
+                int previous = Turns(g, receiver);
+                var ahead = Forward(previous);
+                var right = Axis(previous);
+                float along = Vector2.Dot(forward, ahead);
+                float across = Vector2.Dot(forward, right);
+                // If the straight input already has a feeder, bring a side
+                // branch in perpendicular to the same port, clear of both rails.
+                if (Abs(across) > .99f && HasFeeder(g,receiver,index))
+                    gap = -forward*(HalfWidth+.17f);
+                else gap = along >= 0 ? -ahead * (.16f + HalfWidth * Abs(across))
+                    : right * ((across > 0 ? -1 : 1) * (.12f + HalfWidth * (1 - along)));
+            }
+            return gap;
+        }
+
+        // Anchor the new output to the preceding input. Leave clearance for the
+        // outside rail at bends, or turn back alongside the old belt at a hairpin.
+        public static Pos Extend(Game g, int turns, int index = -1, int parent = -1, bool? raised = null)
+        {
+            if (index < 0) index = Count(g);
+            int receiver = Receiver(g,index,parent);
+            if (receiver == Local) return index < Count(g) ? Position(g,index) : Suggest(g,g.p,turns,index,raised);
+            var target = Target(g, receiver);
+            var forward = Forward(turns);
+            var gap = JointGap(g,index,receiver,forward);
+            var anchor = target - Port * forward;
+            var best = new Pos(anchor.x + gap.x, anchor.y + gap.y);
+            var candidate = new Pos();
+            int score = int.MaxValue;
+            bool hasNext = HasFeeder(g,index);
+
+            // When repairing a middle section, first try to reconnect both ends.
+            // A transfer thrown backwards over the rails is a last resort.
+            bool TryGap(Vector2 offset)
+            {
+                Vector2 at = anchor + offset;
+                int penalty = Vector2.Dot(offset, forward) > .001f ? 1 : 0;
+                if (hasNext && BreaksFeeders(g, index, at-Port*forward)) penalty += 2;
+                if (penalty >= score) return false;
+                candidate.x = at.x;
+                candidate.z = at.y;
+                if (Problem(g, candidate, turns, index, raised) != null) return false;
+                best.x = at.x;
+                best.z = at.y;
+                score = penalty;
+                return score == 0;
+            }
+            if (TryGap(gap)) return best;
+
+            // A building or loose scrap may cover the ideal site. Search only
+            // within transfer distance, never silently leave a gap in the line.
+            float start = Atan2(gap.y, gap.x);
+            float reach = index == 0 ? BinReach : SectionReach;
+            for (float radius = index == 0 ? 2 : .25f; radius <= reach; radius += .25f)
+                for (int i = 0; i < 32; i++)
+                {
+                    int step = (i & 1) == 0 ? i / 2 : -(i + 1) / 2;
+                    float angle = start + step * (PI / 16);
+                    if (TryGap(radius * new Vector2(Cos(angle), Sin(angle)))) return best;
+                }
+            return best;
+        }
+
+        public static bool Move(Game g, Pos at) => Move(g, at, Turns(g));
+
+        public static bool Move(Game g, Pos at, int turns, int index = 0, int parent = -1, bool? raised = null)
+        {
+            int count = Count(g);
+            if (index < 0 || index > count || parent < Local || parent >= index) return false;
+            if (count == 0 && parent != -1) return false;
+            // Moving a purchased section cannot silently convert or reparent it.
+            if (index < count && parent != -1 && parent != Receiver(g,index)) return false;
+            bool high = raised ?? Raised(g,index);
+            if (Problem(g, at, turns, index, high) != null) return false;
+            int arm = index < count && !SamePose(g,index,at,turns,high) ? g.ArmAt(index) : -1;
+            if (index == 0)
+            {
+                g.s.conveyor = new Pos(at.x, at.z);
+                g.s.conveyorTurns = NormalizeTurns(turns);
+                g.s.conveyorRaised = high;
+                g.s.hasConveyorPosition = true;
+                g.s.baseStored = false;
+                g.ResetBeltDock();
+                if (count == 0 && g.ArmCount > 0) arm = 0;
+                if (arm >= 0) g.SetArmMount(arm,0,true);
+                if (NeedsClearance(g,at,turns,high)) ClearDeck(g);
+                return true;
+            }
+            int receiver = Receiver(g,index,parent);
+            var section = new BeltSection { x = at.x, z = at.z, turns = NormalizeTurns(turns), raised = high,
+                hasOutlet = receiver == Local || HasOutlet(g,index),
+                receiver = receiver == Local ? Local : receiver+1 };
+            if (index == count)
+            {
+                int price = receiver == Local ? LinePrice(g) : NextPrice(g);
+                if (g.money < price || !Linked(g,index,at,turns,receiver)) return false;
+                int gap = GapAfter(g,receiver,at,turns);
+                if (gap >= 0) FillGap(g,gap,section);
+                else
+                {
+                    // Only the arm at this intake follows the new extension.
+                    int intakeArm = receiver >= 0 ? g.ArmAt(receiver) : -1;
+                    g.s.extensions.Add(section);
+                    if (intakeArm >= 0) g.SetArmMount(intakeArm,index,true);
+                }
+                g.s.cost += price;
+                if (price == 0)
+                {
+                    if (receiver == Local) g.s.spareLines--;
+                    else g.s.spareBelts--;
+                }
+            }
+            else
+            {
+                g.s.extensions[index - 1] = section;
+                if (arm >= 0) g.SetArmMount(arm,index,true);
+            }
+            g.ResetBeltDock();
+            if (NeedsClearance(g,at,turns,high)) ClearDeck(g);
+            return true;
+        }
+    }
+}
