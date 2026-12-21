@@ -34,10 +34,12 @@ namespace LostDrive
             artSlots["shovel"]=artSlots.Count;
         }
 
-        void Stamp(Rect r,int index,Color tint,float w=240,float h=200)
+        void Stamp(Rect r,int index,Color tint,float w=240,float h=200,bool flipX=false)
         {
             if(!Paint)return;
             float x=(index%8)*256+8,y=(index/8)*256+8;
+            // Mirror the atlas region in place, independent of the scaled GUI matrix.
+            if(flipX){x+=w;w=-w;}
             GUI.color=tint;
             GUI.DrawTextureWithTexCoords(r,shopAtlas,new Rect(x/2048,1-(y+h)/2048,w/2048,h/2048));
             GUI.color=Color.white;
@@ -212,15 +214,8 @@ namespace LostDrive
         {
             Card(r,enabled?Tile:ShopBody,11);
             var glyph=new Rect(r.center.x-12,r.center.y-12,24,24);
-            if(back)Stamp(glyph,47,enabled?Cream:Edge,96,96);
-            else if(Paint)
-            {
-                var m=GUI.matrix;
-                GUIUtility.RotateAroundPivot(180,glyph.center);
-                Stamp(glyph,47,enabled?Cream:Edge,96,96);
-                GUI.matrix=m;
-            }
-            if(!Hit(r)||!enabled)return false;
+            Stamp(glyph,47,enabled?Cream:Rgb(0x789397),96,96,flipX:!back);
+            if(!enabled||!Hit(r))return false;
             sounds.Play("click");return true;
         }
     }

@@ -13,6 +13,15 @@ namespace LostDrive
         {
             public State state;
             public float[] heights;
+            public string checkpoint,parent;
+        }
+        string confirmedCheckpoint;
+        static SaveFile ReadYard(string json)
+        {
+            var f=JsonUtility.FromJson<SaveFile>(json);
+            if(f?.state?.player==null||f.heights?.Length!=193*161||f.state.inventory?.Length!=6)
+                throw new Exception("Invalid yard data");
+            return f;
         }
         Game g;
         State s=>g.s;
@@ -50,6 +59,50 @@ namespace LostDrive
 #if UNITY_WEBGL && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")]
         static extern int LostDriveTouch();
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern void LostDriveRecord(string yard,int sold,int level,int disks,int awards,int found,string json,int flush);
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern int LostDriveBoard(int open);
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern int LostDriveOfferAccount(int returning);
+        bool boardOpen;
+        void RecordYard(string json=null)
+        {
+            if(canWrite)LostDriveRecord(s.yardId,s.sold,g.PlayerLevel,s.checkedIds.Count,g.AwardCount,s.found?1:0,
+                json??PlayerPrefs.GetString(SaveKey),panel=="pause"?1:0);
+        }
+        // Invoked by the WebGL shell after the server accepts this page's write.
+        [UnityEngine.Scripting.Preserve]
+        public void CloudSaved(string checkpoint)
+        {
+            confirmedCheckpoint=checkpoint;
+        }
+        [UnityEngine.Scripting.Preserve]
+        public void LoadCloudYard(string json)
+        {
+            if(!boardOpen || !canWrite)return;
+            string previous=PlayerPrefs.GetString(SaveKey);
+            string previousBase=confirmedCheckpoint;
+            try
+            {
+                var incoming=ReadYard(json);
+                if(string.IsNullOrEmpty(incoming.checkpoint)||string.IsNullOrEmpty(incoming.state.yardId))return;
+                Show("");
+                Begin(incoming,true);
+                confirmedCheckpoint=incoming.checkpoint;
+                PlayerPrefs.SetString(SaveKey,json);
+                PlayerPrefs.Save();
+                RecordYard(json);
+            }
+            catch(Exception)
+            {
+                confirmedCheckpoint=previousBase;
+                Begin(ReadYard(previous),true);
+                PlayerPrefs.SetString(SaveKey,previous);
+                PlayerPrefs.Save();
+                Debug.LogWarning("Could not restore the cloud yard. Kept the local save.");
+            }
+        }
 #endif
         void Awake()
         {
@@ -70,10 +123,8 @@ namespace LostDrive
             {
                 try
                 {
-                    var f=JsonUtility.FromJson<SaveFile>(PlayerPrefs.GetString(SaveKey));
-                    if(f?.state?.player==null||f.heights?.Length!=193*161||f.state.inventory?.Length!=6)
-                        throw new Exception("Invalid yard data");
-                    saved=f;
+                    saved=ReadYard(PlayerPrefs.GetString(SaveKey));
+                    confirmedCheckpoint=saved.parent;
                 }
                 catch(Exception e)
                 {
@@ -83,8 +134,17 @@ namespace LostDrive
                 }
             }
             Begin(saved);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // Only a successful restore qualifies. Begin has already given legacy
+            // saves an ID and published the counters to the local player shell.
+            if(canWrite && LostDriveOfferAccount(saved!=null?1:0)!=0)
+            {
+                boardOpen=true;
+                WebGLInput.captureAllKeyboardInput=false;
+            }
+#endif
         }
-        void Begin(SaveFile save)
+        void Begin(SaveFile save,bool restoring=false)
         {
             view?.Dispose();
             yardMap?.Dispose();
@@ -103,7 +163,13 @@ namespace LostDrive
             saveAt=s.time+9;
             StartAwards();
             StartLevels();
-            if(save==null||UnseenAwards)Save();
+            if(restoring)return;
+            bool newId=string.IsNullOrEmpty(s.yardId);
+            if(newId)s.yardId=Guid.NewGuid().ToString("N");
+            if(save==null||newId||string.IsNullOrEmpty(save.checkpoint))Save();
+#if UNITY_WEBGL && !UNITY_EDITOR
+            else RecordYard();
+#endif
         }
         void Save()
         {
@@ -111,10 +177,14 @@ namespace LostDrive
             try
             {
                 g.RefreshAchievements();
-                string json=JsonUtility.ToJson(new SaveFile{state=s,heights=g.ground.HeightsForSerialization});
+                string json=JsonUtility.ToJson(new SaveFile{state=s,heights=g.ground.HeightsForSerialization,
+                    checkpoint=Guid.NewGuid().ToString("N"),parent=confirmedCheckpoint});
                 PlayerPrefs.SetString(SaveKey,json);
                 PlayerPrefs.Save();
                 saveAt=s.time+12;
+#if UNITY_WEBGL && !UNITY_EDITOR
+                RecordYard(json);
+#endif
             }
             catch(Exception e)
             {
@@ -137,6 +207,9 @@ namespace LostDrive
         void OnApplicationFocus(bool focus)
         {
             if(focus||g==null)return;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if(boardOpen)return;
+#endif
             if(grab!=GrabPhase.None)CloseUnit();
             movingPlan=unitDragging=false;
             if(panel==""||panel=="monitor") Show("pause");else Save();
@@ -424,6 +497,19 @@ namespace LostDrive
         static int Key(KeyCode k,KeyCode arrow)=>Input.GetKey(k)||Input.GetKey(arrow)?1:0;
         void Update()
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // The native dialog owns keyboard and touch input until dismissed.
+            if(boardOpen)
+            {
+                if(LostDriveBoard(0)==0)
+                {
+                    boardOpen=false;
+                    WebGLInput.captureAllKeyboardInput=true;
+                    ResetInput();
+                }
+                return;
+            }
+#endif
             if(Input.touchCount>0)mobile=true;
             Layout();
             if(Screen.width!=previousWidth||Screen.height!=previousHeight)

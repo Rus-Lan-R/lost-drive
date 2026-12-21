@@ -1,0 +1,6 @@
+*
+!package.json
+!package-lock.json
+!api.mjs
+!start.mjs
+!preview.mjs

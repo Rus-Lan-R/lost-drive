@@ -49,6 +49,7 @@ namespace LostDrive {
  }
  public int seed,random,cost,income,sold,batches,serial,held,heroDisk,clues,offer,autoPad=-1,contract=-1;
  public float time,volume,arrival,bucket;
+ public string yardId;
  public bool found,first=true,deliveryPaused,sound=true;
  public bool needsReady,torchOff,lampPlaced;
  public float energy,satiety,restTime;

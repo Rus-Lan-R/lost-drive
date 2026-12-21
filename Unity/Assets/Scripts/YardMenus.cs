@@ -243,7 +243,19 @@ namespace LostDrive
             Line(48,mobile?"Отклони джойстик до края для бега. Справа зажми инструмент. Веди пальцем по земле для поворота, сведи два пальца для масштаба.":"WASD или стрелки — идти, Shift — бежать. ЛКМ — работать по курсору, пробел — перед собой. ПКМ — вращать камеру, колесо — масштаб.",16,74);
             Line(123,mobile?"Нажимай на метки у построек. У машин жми кнопку действия.":"E — действие, F — груз, U — улучшения, M — карта, J — достижения, Tab — рюкзак, 1–7 — инструменты, B — роботы, C — лента, Q/R — поворот.",15,62);
             Line(186,"Рейсов "+s.batches+"   /   Сдано "+s.sold+"   /   "+RoundToInt(s.volume)+" м³",16,37,true);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            float half=(width-9)/2;
+            if(Button(Row(222,43,half+9,half),compact?"Профиль":"Профиль и рейтинг","trophy",true,true,compact?14:16))
+            {
+                RecordYard();
+                boardOpen=LostDriveBoard(1)!=0;
+                if(boardOpen)WebGLInput.captureAllKeyboardInput=false;
+                return;
+            }
+            if(Button(Row(222,43,0,half),mobile?"Уровни и подсказки":"Уровни и подсказки    I",compact?null:"info",false,true,compact?14:16)){OpenProgress();return;}
+#else
             if(Button(Row(222,43),mobile?"Уровни и подсказки":"Уровни и подсказки    I","info")){OpenProgress();return;}
+#endif
             if(Half(279,false,s.sound?"Звук включён":"Звук выключен"))
             {s.sound=!s.sound;sounds.muted=!s.sound;}
             if(Half(279,true,mobile?"Отдых и еда":"Отдых и еда    H"))Show("camp");

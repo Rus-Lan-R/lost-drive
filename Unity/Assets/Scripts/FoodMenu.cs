@@ -50,6 +50,15 @@ namespace LostDrive
             else if(Button(route,"К киоску · "+CeilToInt(Pos.Dist(p,Game.Counter))+" м","grocer",false,true,compact||WideFood?13:15))
             {Mark(Game.Counter);return;}
 
+            // Reserve the same columns even when a meal is out of stock.
+            const float gap=8,button=44,countWidth=28,controlHeight=45;
+            float minusX=listWidth-gap-2*button-countWidth;
+            float eatWidth=Clamp(66+(listWidth-332)*.3f,66,90);
+            float eatX=minusX-gap-eatWidth;
+            bool narrow=listWidth<370;
+            float nameX=narrow?36:44,priceWidth=narrow?26:34;
+            float priceX=Min(eatX-6,176)-priceWidth;
+            int titleSize=narrow?13:compact?15:17;
             for(int i=0;i<Game.Food.Length;i++)
             {
                 var item=Game.Food[i];
@@ -57,30 +66,32 @@ namespace LostDrive
                 var r=Row(y,75,0,listWidth);
                 int stock=g.Stock(i),n=basket.Units(i);
                 Box(r,n>0?Rgb(0x234945):Rgb(0x1e383d),11);
-                float qtyX=listWidth-129;
-                MealIcon(item.icon,i,left+7,top+y+5,32);
-                Text(Row(y+2,33,45,qtyX-45),item.name+"  "+Cash(item.price),compact?15:17,Cream,true);
-                Icon("food",left+9,top+y+42,21);
-                Text(Row(y+36,32,32,46),"+"+item.food,15,Mint,true);
+                float controlY=y+(r.height-controlHeight)/2;
+                float iconSize=narrow?26:32;
+                MealIcon(item.icon,i,r.x+21-iconSize/2,r.y+21-iconSize/2,iconSize);
+                Text(Row(y+5,32,nameX,priceX-nameX-3),item.name,titleSize,Cream,true);
+                Text(Row(y+5,32,priceX,priceWidth),Cash(item.price),titleSize,Cream,true,TextAnchor.MiddleRight);
+                Icon("food",r.x+11,r.y+43,20);
+                Text(Row(y+39,28,33,36),"+"+item.food,15,Mint,true);
                 if(item.energy>0)
                 {
-                    Icon("energy",left+77,top+y+42,20);
-                    Text(Row(y+36,32,99,40),"+"+item.energy,14,Gold,true);
+                    Icon("energy",r.x+70,r.y+43,20);
+                    Text(Row(y+39,28,92,36),"+"+item.energy,15,Gold,true);
                 }
                 if(stock>0)
                 {
-                    var eat=Row(y+31,42,qtyX-67,65);
-                    Box(eat,s.satiety>=100?Tile:Green,8);
-                    Center(eat,"Есть ×"+stock,stock<10?13:12,s.satiety>=100?Faint:Cream);
+                    var eat=Row(controlY,controlHeight,eatX,eatWidth);
+                    Card(eat,s.satiety>=100?Tile:Green,11);
+                    Center(Inset(eat,4),"Есть ×"+stock,stock<10?13:12,s.satiety>=100?Faint:Cream);
                     if(Hit(eat)&&s.satiety<100&&EatMeal(i))return;
                 }
                 if(canBuy)
                 {
-                    if(QuantityButton(Row(y+15,45,qtyX+5,43),false,n>0))basket.Change(i,-1);
-                    Center(Row(y+15,45,qtyX+48,30),n.ToString(),18,n>0?Gold:Faint);
-                    if(QuantityButton(Row(y+15,45,qtyX+78,44),true,basket.Count<6))basket.Change(i,1);
+                    if(QuantityButton(Row(controlY,controlHeight,minusX,button),false,n>0))basket.Change(i,-1);
+                    Center(Row(controlY,controlHeight,minusX+button,countWidth),n.ToString(),18,n>0?Gold:Faint);
+                    if(QuantityButton(Row(controlY,controlHeight,minusX+button+countWidth,button),true,basket.Count<6))basket.Change(i,1);
                 }
-                else if(trip.contents.Units(i)>0) Center(Row(y+14,45,qtyX,120),trip.Waiting?"В пакете ×"+trip.contents.Units(i):
+                else if(trip.contents.Units(i)>0) Center(Row(controlY,controlHeight,minusX,2*button+countWidth),trip.Waiting?"В пакете ×"+trip.contents.Units(i):
                     trip.arrived?"":"В пути ×"+trip.contents.Units(i),14,Mint);
             }
 

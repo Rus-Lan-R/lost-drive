@@ -168,7 +168,7 @@
   const splash = byId('loader');
   const errorBox = byId('error');
 
-  document.addEventListener('contextmenu', event => event.preventDefault());
+  canvas.addEventListener('contextmenu', event => event.preventDefault());
   byId('retry').onclick = () => location.reload();
 
   const codes = ['ru', 'en', 'zh', 'hi'];
@@ -286,8 +286,10 @@
         }
       }, progress);
       if (!errorBox.hidden) return;
+      await window.yardOnline?.checking
+      window.yardOnline?.ready()
       splash.hidden = true;
-      canvas.focus({preventScroll:true});
+      if(!document.querySelector('dialog[open]'))canvas.focus({preventScroll:true});
     } catch (error) {
       fail(error);
     }
@@ -302,6 +304,540 @@
     loader.onerror = () => fail(current.offline);
     document.body.appendChild(loader);
   }
+</script>
+<!-- Online yard -->
+<style>
+  #ranking {
+    width:min(540px,95vw); max-height:94vh; max-height:94dvh; padding:0;
+    border:1px solid #426264; border-radius:22px; color:#fffae9; background:#13282c;
+    box-shadow:0 10px 0 #06131466,0 32px 76px #0006; overscroll-behavior:contain;
+    font:500 15px/1.35 system-ui,sans-serif; color-scheme:dark;
+  }
+  #ranking::backdrop { background:#0510139c }
+  #ranking .bar,#ranking .actions,#ranking .user,#ranking .personal {
+    display:flex; align-items:center; gap:10px; justify-content:space-between;
+  }
+  #ranking .bar {
+    position:sticky; top:0; z-index:1; background:#13282c; padding:16px 20px 12px;
+    border-bottom:1px solid #335055;
+  }
+  #ranking .bar img { width:41px; height:41px }
+  #ranking h2 { margin:0 auto 0 0; font-size:clamp(19px,5vw,24px); line-height:1.2; letter-spacing:-.025em }
+  #ranking .inside { padding:14px 20px 20px }
+  #ranking button,#ranking input {
+    font:inherit; font-weight:750; border-radius:11px; min-height:44px; border:0; padding:9px 15px;
+    background:#29484c; color:inherit; box-shadow:0 3px #081b1e; cursor:pointer; touch-action:manipulation;
+  }
+  #ranking button:hover { filter:brightness(1.15) }
+  #ranking button:focus-visible,#ranking input:focus { outline:3px solid #68f5c7; outline-offset:2px }
+  #ranking button:disabled { opacity:.6; cursor:wait }
+  #ranking .main { background:#ffc444; color:#102224; box-shadow:0 3px #996b25 }
+  #ranking .small { font-weight:600; color:#8ef9d5; font-size:14px }
+  #ranking .close { font-size:28px; font-weight:400; padding:0; width:44px; flex-shrink:0 }
+  #ranking p { font:inherit; font-size:14px; color:#c5d9d4; margin:0; max-width:none; text-wrap:pretty }
+  #ranking .personal { margin:13px 0; border:1px solid #49706e; background:#1b393d; border-radius:12px; padding:12px 6px; gap:0 }
+  #ranking .personal div { width:33.33%; text-align:center; color:#c8deda; font-size:13px }
+  #ranking .personal div+div { border-left:1px solid #456166 }
+  #ranking .personal strong { display:block; font-size:clamp(15px,4.1vw,21px); color:#6bf4c4; font-variant-numeric:tabular-nums }
+  #ranking .actions > button { flex:1 }
+  #ranking .user b { color:#6bf4c4; overflow-wrap:anywhere }
+  #ranking .user button { flex-shrink:0 }
+  #ranking h3 { margin:16px 0 9px; font-size:18px }
+  #ranking .user h3 { margin:0 }
+  #ranking table { width:100%; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums }
+  #ranking td,#ranking th { padding:9px 5px; border-bottom:1px solid #335055; text-align:right }
+  #ranking th { font-size:12px; color:#a6c3c2; font-weight:600 }
+  #ranking :is(td,th):first-child { width:35px; text-align:center }
+  #ranking :is(td,th):nth-child(2) { text-align:left; overflow-wrap:anywhere }
+  #ranking td:last-child { color:#ffc444; font-weight:800 }
+  #ranking tbody tr:first-child td:first-child { color:#ffc444; font-weight:800 }
+  #ranking tr.you { background:#0c6359; font-weight:700 }
+  #ranking .empty { padding:18px 10px; background:#1c373b; border-radius:11px; text-align:center }
+  #ranking .empty img { width:58px; height:58px; display:block; margin:0 auto 7px }
+  #ranking label { display:block; font-weight:700; margin:14px 0; color:#d7e9de }
+  #ranking input { width:100%; background:#0b1f22; cursor:auto; font-size:16px; font-weight:500; margin-top:6px; color:#fff; border:1px solid #47656a; user-select:text; -webkit-user-select:text }
+  #ranking form small { font-weight:400; color:#bdd1ce; display:block; margin-top:5px }
+  #ranking form .actions { margin-top:17px }
+  #ranking #rank-message { color:#ffb38c; font-weight:600; margin-top:10px }
+  #ranking #rank-message:empty { display:none }
+  #ranking #rank-best { color:#ffc444; margin-bottom:14px; font-weight:700 }
+  #ranking #rank-cloud { margin:0 0 14px; padding:11px 13px; border-radius:13px; background:#0b2024 }
+  #ranking #rank-cloud:has(#rank-choices:not([hidden])) ~ .personal { display:none }
+  #rank-account:has(#rank-logout:not([hidden])) { margin-bottom:10px }
+  #ranking #rank-status { font-weight:650; color:#7bedd0 }
+  #ranking #rank-cloud.pending #rank-status { color:#ffcf76 }
+  #ranking .copy { padding:11px 0; border-bottom:1px solid #335055 }
+  #ranking .copy b { display:block; font-size:14px; margin-bottom:3px }
+  #ranking #rank-cloud .actions { margin:12px 0 3px; flex-wrap:wrap }
+  #ranking #rank-cloud button { flex-basis:150px; padding-inline:9px; line-height:1.22 }
+  #ranking #rank-warning { color:#ffbd99; padding-top:10px }
+  #ranking #rank-invite { margin:0 0 15px; line-height:1.45 }
+  #ranking #rank-continue { width:100%; margin-top:12px; background:transparent; color:#bcebdd; box-shadow:none }
+  #ranking #rank-continue:hover { background:#1c373b }
+  #ranking.inviting #rank-register { flex:2 }
+  #ranking.inviting .personal { margin-top:0 }
+  #ranking.inviting :is(#rank-account,#rank-results) { display:none }
+  #ranking:not(.inviting) :is(#rank-invite,#rank-continue) { display:none }
+  @media(max-width:450px),(max-height:500px) {
+    #ranking .bar { padding:9px 12px }
+    #ranking .bar img { width:33px; height:33px }
+    #ranking .inside { padding:12px }
+    #ranking button { padding:7px 9px; font-size:14px }
+    #ranking td,#ranking th { padding-inline:3px }
+    #ranking .personal div { font-size:12px }
+  }
+</style>
+<dialog id="ranking" aria-labelledby="rank-title">
+  <div class="bar">
+    <img src="data:image/png;base64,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" alt="">
+    <h2 id="rank-title"></h2>
+    <button type="button" class="close" id="rank-close" autofocus>×</button>
+  </div>
+  <div class="inside">
+    <div id="rank-list">
+      <div class="user" id="rank-account">
+        <b id="rank-name"></b>
+        <button type="button" id="rank-logout" class="small" data-word="logout" hidden></button>
+      </div>
+      <section id="rank-cloud" hidden>
+        <p id="rank-status" role="status"></p>
+        <div id="rank-choices" hidden>
+          <div class="copy"><b id="rank-date"></b><p id="rank-remote"></p></div>
+          <div class="copy"><b data-word="device"></b><p id="rank-local"></p></div>
+          <div id="rank-options" class="actions">
+            <button type="button" id="rank-restore" class="main" data-word="restore"></button>
+            <button type="button" id="rank-use-local" data-word="useLocal"></button>
+          </div>
+          <div id="rank-confirmation" hidden>
+            <p id="rank-warning"></p>
+            <div class="actions">
+              <button type="button" id="rank-cancel" data-word="back"></button>
+              <button type="button" id="rank-confirm" class="main"></button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <div class="personal">
+        <div><strong id="rank-level"></strong><span data-word="level"></span></div>
+        <div><strong id="rank-sold"></strong><span data-word="sold"></span></div>
+        <div><strong id="rank-disks"></strong><span data-word="disks"></span></div>
+      </div>
+      <p id="rank-best" hidden></p>
+      <p id="rank-invite" data-word="invite"></p>
+      <div class="actions" id="rank-guest">
+        <button type="button" class="main" id="rank-register" data-word="register"></button>
+        <button type="button" id="rank-login" data-word="login"></button>
+      </div>
+      <button type="button" id="rank-continue" data-word="continue"></button>
+      <div id="rank-results">
+      <div class="user" style="margin:17px 0 7px">
+        <h3 data-word="top"></h3>
+        <button type="button" id="rank-refresh" data-word="refresh" class="small"></button>
+      </div>
+      <p data-word="rules" style="margin-bottom:10px"></p>
+      <table id="rank-table" hidden>
+        <thead><tr><th>#</th><th data-word="player"></th><th data-word="level"></th><th data-word="sold"></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div id="rank-empty" class="empty" hidden>
+        <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAIo0lEQVR4nO2bbWxTVRjHnzM2MBLZiEKUl6yNm7wqJYIIfFhrABdNpEReMjSyEpj6iRH8zvguYXxSwbBiFAJo2Eg0E4xrPwAiGErCeBFMu/CiAQ0dBCLycv0/3Tq62/vWrrv3dju/5PQ8F9bTc+7/PM9zzrmtIImjSAEcRgrgMFIAh5ECOIwUwGEcEUA5/94aevS4Hh/vI6FUkJ0oIomXGI0oCYtp3+zGvziKQLENJV5fQXfvH8Sn+skNKBSh0aOWCW8YojiDvQKcrevAJ/rJTUAEMXNvAJYjCBRbUDpX1+O1hVyJCIkZe8LkADYKUBchohoUNxIVM/b6yQHsE+Ds6lu2J1yrIDGLmXvGwrId+wTorEuiKkdxI93wgArUtmOnABGSISgLGwWQSVgL2wRgXOoFUadmP2OvALwRu3e/FaZbRIjS06OCw2YjlqY3HKGQD8XuxNyNEsPQw06FnUwcEUDyBCmAw0gBHEYK4DBSAIeRAjhMwQVoUeKeB/R4KRquwCWO2xU/FTGCRISAQpQso5K2kPAmqIDgPg2cHUq8RtDDoEIiiEsPDW0SgpRWhUpbG4Q3iusBIVDy5kvlcvAx0TaYHhqeJEqINq4TVa2w80Kg5MxO5ZIfs30zTD9JmAi8Yst6UR2hHMlZgB3K5RZU9STRItwgqkKoLSNQLIHkWvGAHnbgLT5cSvSJlNGIZUjWSdimWBIASdZH9OggTA9JLKDEiEpDDcKL2hiBYkjvzcfMpwqUvPjrRpL+vf8frOLhqVEj6fnxeQ+ZSRKNCJiJYChAT9h5dBqmhyzCNzvWmaDElRv0J+yhwAsQwjN5PPlmeHIURYmVUWnAKBwJFF12KJdw84UPpimxswmKHOukW7fv4mroMnbMaKp9w0dTqybiyhIRJOYAak0EiiZWVzs849s7TlP8yk1cDR+8k8dRbWC2VY8IQ4QQ6iwESha96/wOmIZwmNnbehTx/QGuhh9PjSqjuuDCVHgyA/uEgNY+QVMAzH6++X4ygEPOwfZfYUmW1b5GvpkeMiECLwig7odA6Ufv8cJBmLrwzG/ZFyGrTH7mabwSXblzD6+Fw03thlb5TT2hBFqpjy2yBMDsj6PykA4c81v2dRiGHR7Ayikemj9hHM14rpzKsaRjurEU7fy7m45fv0n7LyZyGiDj5nY5HIVWBcxyQgJe4EXdh0Dpw0rsD+PmGyXcdS9X0aa50/sGoQcPrunoGdp3sQtX5hRDu5yY6yGCEepcIFD6wOxvRrUBRROjuF+OGbAtMIdqvRNxZZ32+DXa2HEKA3yAq2yKrV1OyiZL1O3wgkbUKdQCxFF5SIfmHd/rrvN31c7PeTBpeFBr24/DyqbY2uV9QmPD27B06ReGBEoK7HrxJOsRC6CJUeJd/0o1bVk4C1b+bPz5ZJZ7F1u7aT7+YIlhLsBhnRe74wQBgZJip/JHIx4fboOpSXtHjI7/9jus/nACO7xiEVx6JK7yh2PskgM/9SW6Yms3k/mvvoRNmg+WLiF4QZiAQEnxhXKpSfQ8ZNHk868Oa57tbJozPZXECsHWk+do66lzsIqv3Uz47OgjeIEemOhbPhTVTQQESgozATZ/uh+v2Xy3tCa1fNODl3DHrt2ERbRqaiVNemY0LG34b99ti8Iyb/fqnbu070IXLHe0q2bLJyvxqo2mADh4i+CyhnTQE+D82nd03VndQV55HIH76w2K3XrarkOwjNvlm7QY7p9eibihXTVGAoA2hKAgamsC6CVgjqcn3n8LljZaLmoWAuZ9/QNeqaja1coDxolYiTaIaj8B1wkwbVcbjRlZVlTtpj0mk4IKwOiFoAtrl9IYuKoWHPuXH4rC6oFd+vDyRTQZa2UtbmMgUzEgxqjdK9iLLPm2f6hwul01OYegwUrCLALnAmbllErdwTD8d+mcYdYu36z9vetwN7SrxkgAzSRsJoBchmaT2W4meS1DB7IRO7Jisa5bW4XdefGBI30JrdjazSSvjZjZUQQfQ38GL9BisLb2xdZuGuMErHMUweAwLkFElSiaGB3GtdQuoDe9E2Dlzo/x6xRqPwYrm2Jr1/wwTjmDFZAPRgq1AM2oNqBocuHSNdrbdhRWNrxiaA7MzXlQPJjGjpN9Kw81xdZu3dKFNLV6IixdtiP8NKJO0U+AQjyQWTWlEu7tM42xHEM3H43purGaYmh3wA9kGHhBggzCEOcCq48kF0zEI75nK/oGx4Po/CeZWpqaPeLTws3tWnwk2YXZ76EMsgSQD+Xza7dgD+UZs10xEzsbx+PJk7Aky2rnkm+mF5YRT44fMhEoWVjJBQx7gvxi1iB8MYvZqVwOK0RrYBrCOUF+NdEY3OTd60VVPWmA/9MHoSiGP5kF0xReovJuWW+fMFTgdT7vck2Wmhloh540hgJgd8xfT4cIVIliCfaI08gPXVdvap4dFSN8tlM5aRzNRpy3MuOfoJwpo1I/dr1JXGhiKADT+wONCBGVo+QFizIMf6DRTTTCP6AfaKTpFaEVpmVPGN4oZ4hK681uPmNJAKYnHD1sxVtqcCnRRYki7ASNwk4mlgVIY3V1NBzBzdRd7eiB9+ROzz6BmvD2GpIAJYob2aS1zjcD78uf3mOLZpiVKMORLhwvNKqPF3JhQAKk6fEIEYTJZYiLwQlWRLCzbc1nxqspiACZYPP2C5qdBzMLfFgSjz0xAPciSMxSiCpgaqCcwKbqdRgFA/eksECACJqtIU2Md4VuwO7+SwFU2N1/KYAKu/svBVBhd/+lACrs7r8UQIXd/ZcCqLC7/1IAFXb3Xwqgwu7+SwFU2N1/KYAKu/svBVBhd/9tFuDJT3Pcit39L7gARj/0wEnjxvXixWaYrsXu/hdcAAazKIamZ8HMoP/34t2Mnf0fFAGYnpn0OAgTH1KChxeFnTmDjV39HzQBJNaQAjiMFMBhpAAOIwVwGCmAw0gBHEYK4DD/A2Ablqyrkj1UAAAAAElFTkSuQmCC" alt="">
+        <p data-word="empty"></p>
+      </div>
+      </div>
+    </div>
+    <form id="rank-form" hidden method="post" autocomplete="on">
+      <p data-word="privacy"></p>
+      <label><span data-word="nick"></span>
+        <input id="rank-nick" name="username" autocomplete="username" autocorrect="off" spellcheck="false" autocapitalize="off" required maxlength="40">
+        <small data-word="name"></small>
+      </label>
+      <label><span data-word="pass"></span>
+        <input id="rank-pass" type="password" name="password" required maxlength="128" minlength="8" autocomplete="current-password">
+        <small data-word="password"></small>
+      </label>
+      <div class="actions">
+        <button type="button" id="rank-back" data-word="back"></button>
+        <button class="main" id="rank-submit" type="submit"></button>
+      </div>
+    </form>
+    <p id="rank-message" role="status" aria-live="polite"></p>
+  </div>
+</dialog>
+<script type="module">
+  // Only a signed-in player syncs a yard. The leaderboard never receives the save payload.
+  const dict = {
+    welcome: ['С возвращением!','Welcome back!','欢迎回来！','फिर से स्वागत है!'],
+    invite: ['Сохрани свалку в аккаунте, чтобы играть на разных устройствах и участвовать в рейтинге.','Save your yard to an account to play across devices and join the leaderboard.','注册账号，跨设备继续经营回收场并参与排名。','खाता बनाकर अपना यार्ड सहेजें, दूसरे डिवाइस पर खेलें और रैंकिंग में शामिल हों।'],
+    privacy: ['Ник и результат будут видны в рейтинге. Игра сохранится в аккаунте и в этом браузере. Если копии отличаются, ты сможешь выбрать одну из них.','Your name and score are public. Your game is saved to your account and this browser. If the copies differ, you can choose which to keep.','昵称和成绩将公开显示。游戏进度保存在账号和本浏览器中。若两份存档不同，可选择保留哪一份。','नाम और स्कोर सबको दिखेंगे। खेल खाते और इस ब्राउज़र में सहेजा जाएगा। अगर दोनों अलग हों तो आप चुन सकते हैं कि किसे रखना है।'],
+    cloud: ['В облаке','Cloud','云端','क्लाउड'],
+    day: ['День','Day','天','दिन'],
+    device: ['На этом устройстве','This device','此设备','इस डिवाइस पर'],
+    saved: ['Свалка сохранена в облаке','Yard saved to the cloud','回收场已保存到云端','यार्ड क्लाउड में सहेजा गया'],
+    pending: ['Свалка сохранена на устройстве','Yard saved on this device','已保存到此设备','यार्ड इस डिवाइस पर सहेजा गया'],
+    saving: ['Сохраняем свалку…','Saving yard…','正在保存回收场…','यार्ड सहेजा जा रहा है…'],
+    choose: ['Сохранения отличаются. Какую свалку продолжить?','Saves differ. Which yard do you want to continue?','存档不同。想继续哪一份？','दोनों सेव अलग हैं। किस यार्ड से खेलना जारी रखें?'],
+    restore: ['Продолжить из облака','Continue from cloud','使用云端存档','क्लाउड से खेलें'],
+    useLocal: ['Оставить локальную копию','Keep local yard','保留本机存档','स्थानीय यार्ड रखें'],
+    replaceLocal: ['Свалка на этом устройстве будет заменена копией из облака.','The cloud save will replace the yard on this device.','云端存档将替换此设备上的回收场。','क्लाउड का यार्ड इस डिवाइस के यार्ड की जगह लेगा।'],
+    replaceCloud: ['Эта свалка заменит копию в облаке для всех твоих устройств.','This yard will replace the cloud save for all your devices.','本机存档将替换所有设备的云端存档。','यह यार्ड आपके सभी डिवाइस के लिए क्लाउड सेव की जगह लेगा।'],
+    load: ['Загрузить','Load yard','加载','लोड करें'],
+    overwrite: ['Заменить в облаке','Replace cloud save','替换云端存档','क्लाउड सेव बदलें'],
+    conflict: ['На другом устройстве появилось новое сохранение. Выбери копию ещё раз.','Another device saved a newer copy. Choose again.','另一设备有更新的存档，请重新选择。','दूसरे डिवाइस पर नया सेव है। फिर से चुनें।'],
+    badSave: ['Не удалось открыть или сохранить свалку. Местная копия осталась на устройстве.','Could not load or save the yard. Your local copy is still on this device.','无法读取或保存回收场。本机存档仍保留在设备上。','यार्ड लोड या सेव नहीं हुआ। स्थानीय कॉपी डिवाइस पर है।'],
+    expired: ['Войди заново, чтобы сохранить игру в облаке.','Sign in again to save to the cloud.','请重新登录以保存到云端。','क्लाउड में सहेजने के लिए फिर से लॉग इन करें।'],
+    create: ['Создать аккаунт','Create account','创建账号','खाता बनाएँ'],
+    continue: ['Продолжить без регистрации','Continue as guest','以游客身份继续','अतिथि के रूप में खेलें'],
+    title: ['Рейтинг свалок','Yard rankings','回收场排行','यार्ड रैंकिंग'],
+    close: ['Закрыть','Close','关闭','बंद करें'],
+    guest: ['Моя свалка · Гость','My yard · Guest','我的回收场 · 游客','मेरा यार्ड · अतिथि'],
+    register: ['Регистрация','Sign up','注册','खाता बनाएँ'],
+    login: ['Войти','Log in','登录','लॉग इन'],
+    logout: ['Выйти','Log out','退出登录','लॉग आउट'],
+    back: ['Назад','Back','返回','वापस'],
+    nick: ['Публичный ник','Public nickname','公开昵称','सार्वजनिक नाम'],
+    name: ['От 3 до 20 букв или цифр. Можно использовать _ и - после первого символа.','3–20 letters or digits. You can also use _ and - after the first character.','3 至 20 个字母或数字，首字符后可用 _ 和 -。','3 से 20 अक्षर या अंक। पहले अक्षर के बाद _ और - भी चलेंगे।'],
+    pass: ['Пароль','Password','密码','पासवर्ड'],
+    password: ['От 8 до 128 символов','8–128 characters','8 至 128 个字符','8 से 128 अक्षर'],
+    level: ['Уровень','Level','等级','स्तर'],
+    sold: ['Сдано','Recycled','回收量','रीसाइकिल'],
+    disks: ['Проверено дисков','Drives checked','已检查硬盘','जाँची गई ड्राइव'],
+    player: ['Игрок','Player','玩家','खिलाड़ी'],
+    top: ['Топ-20','Top 20','前 20 名','शीर्ष 20'],
+    rules: ['Считаем сданный лом на одной свалке, включая работу роботов. Новая игра не сбрасывает рекорд.','Ranked by scrap recycled in a single yard, including robot deliveries. Your best survives a restart.','按单个回收场的回收量排名，含机器人运送的废品。重新开局保留最高纪录。','एक यार्ड में रीसाइकिल किए गए कबाड़ की गिनती होती है। रोबोट का काम भी जुड़ता है। नया खेल शुरू करने पर रिकॉर्ड बना रहता है।'],
+    best: ['Мой рекорд','My best','个人纪录','मेरा रिकॉर्ड'],
+    awaiting: ['Сдай первый лом, чтобы попасть в топ.','Recycle your first scrap to enter the rankings.','回收第一件废品即可上榜。','रैंकिंग में आने के लिए पहला कबाड़ बेचें।'],
+    empty: ['Пока нет результатов. Кто первым сдаст лом?','No scores yet. Who will recycle the first load?','暂无成绩，谁能率先回收第一批废品？','अभी कोई स्कोर नहीं। कबाड़ पहले कौन बेचेगा?'],
+    refresh: ['Обновить','Refresh','刷新','रीफ़्रेश'],
+    taken: ['Ник занят. Выбери другой.','Nickname taken. Try another.','昵称已被占用。','यह नाम लिया जा चुका है।'],
+    incorrect: ['Ник или пароль не подошёл.','Incorrect nickname or password.','昵称或密码不正确。','नाम या पासवर्ड गलत है।'],
+    busy: ['Слишком много попыток. Подожди минуту.','Too many attempts. Wait a minute.','操作过于频繁，请稍等一分钟。','कृपया एक मिनट रुकें।'],
+    offline: ['Сервер недоступен. Можно продолжить игру на устройстве.','Server unavailable. You can keep playing locally.','服务器暂不可用，仍可在本机继续游戏。','सर्वर उपलब्ध नहीं है। आप इस डिवाइस पर खेल सकते हैं।'],
+    claimed: ['Эта свалка привязана к другому аккаунту. Войди в него для обновления рекорда.','This yard belongs to a different account. Sign in to that account to update its score.','此回收场已关联其他账号。请登录原账号来更新成绩。','यह यार्ड दूसरे खाते से जुड़ा है। रिकॉर्ड के लिए उसी खाते में लॉग इन करें।'],
+    loading: ['Загрузка…','Loading…','加载中…','लोड हो रहा है…']
+  }
+  const box=document.getElementById('ranking')
+  const el=id=>document.getElementById('rank-'+id)
+  const form=el('form')
+  const locale=()=>document.documentElement.lang
+  const language=()=>Math.max(0,['ru','en','zh-Hans','hi'].indexOf(locale()))
+  const word=key=>(Object.hasOwn(dict,key)?dict[key]:dict.offline)[language()]
+  const fmt=n=>n.toLocaleString(locale())
+  const marker='lost-drive.signed-in'
+  const offered='lost-drive.registration-offered.v1'
+  let player=null, latest=null, lastAttempt=0, mode='', chain=Promise.resolve()
+  // undefined means unverified. Only null permits creating the first cloud save.
+  let remote, base, saving=false, timer, applying=false, retrySession=false
+  const diverged=()=>!!remote && base!==remote.revision
+  function user(name) {
+    if(player!==name){
+      clearTimeout(timer)
+      base=remote=undefined
+      confirmation()
+    }
+    player=name
+    retrySession=false
+    try {
+      if(player){
+        localStorage.setItem(marker,'1')
+        localStorage.setItem(offered,'1')
+      } else localStorage.removeItem(marker)
+    }catch{}
+  }
+  async function request(path,body,timeout=path==='save'?20000:10000) {
+    const controller=new AbortController()
+    const cancel=setTimeout(()=>controller.abort(),timeout)
+    try {
+      const headers=body?{'Content-Type':'application/json'}:{}
+      let payload=body?JSON.stringify(body):undefined
+      if(body && path==='save' && window.CompressionStream){
+        const compressed=new Blob([payload]).stream().pipeThrough(new CompressionStream('gzip'))
+        payload=await new Response(compressed).arrayBuffer()
+        headers['Content-Encoding']='gzip'
+      }
+      const response=await fetch('/api/'+path,{
+        method:body?'POST':'GET',cache:'no-store',credentials:'same-origin',signal:controller.signal,
+        headers,body:payload
+      })
+      const data=await response.json()
+      if(!response.ok) throw new Error(data.error)
+      return data
+    }finally{clearTimeout(cancel)}
+  }
+  function message(key) {
+    el('message').textContent=key?word(key):''
+    if(box.open&&key&&key!=='loading')el('message').scrollIntoView({block:'nearest'})
+  }
+  function screen(next='') {
+    mode=next
+    const inviting=box.classList.contains('inviting')
+    el('title').textContent=word(mode||(inviting?'welcome':'title'))
+    el('register').textContent=word(inviting?'create':'register')
+    el('list').hidden=!!mode
+    form.hidden=!mode
+    el('pass').value=''
+    message('')
+    box.scrollTop=0
+    if(mode){
+      el('pass').autocomplete=mode==='login'?'current-password':'new-password'
+      el('submit').textContent=word(mode)
+      el('nick').focus()
+    }
+  }
+  function actions() {
+    el('name').textContent=player||word('guest')
+    el('logout').hidden=!player
+    el('guest').hidden=!!player
+    el('level').textContent=fmt(latest?.level??1)
+    el('sold').textContent=fmt(latest?.sold??0)
+    el('disks').textContent=fmt(latest?.disks??0)
+    cloudStatus()
+  }
+  function render({top,me}) {
+    user(me?.name||null)
+    actions()
+    el('best').hidden=!me
+    if(me)el('best').textContent=me.rank?'#'+fmt(me.rank)+'  ·  '+word('best')+'  '+fmt(me.best.sold):word('awaiting')
+    const rows=el('table').querySelector('tbody')
+    rows.replaceChildren()
+    top.forEach(({name,best},i)=>{
+      const row=rows.insertRow()
+      if(name===player)row.className='you'
+      for(const field of [fmt(i+1),name,fmt(best.level),fmt(best.sold)])row.insertCell().textContent=field
+    })
+    el('empty').hidden=top.length>0
+    el('table').hidden=top.length===0
+  }
+  function describe(copy) {
+    // Game.day and Game.hour start at 08:15. Each in-game hour lasts 20 seconds.
+    const minutes=Math.floor((copy.seconds+165)*3)
+    const day=fmt(Math.floor(minutes/1440)+1)
+    const clock=[Math.floor(minutes/60)%24,minutes%60].map(n=>String(n).padStart(2,'0')).join(':')
+    const time=(locale()==='zh-Hans'?'第'+day+word('day'):word('day')+' '+day)+'  '+clock
+    return [time,word('level')+' '+fmt(copy.level),'$'+fmt(copy.balance),word('sold')+' '+fmt(copy.sold)].join('  ·  ')
+  }
+  function cloudStatus() {
+    el('cloud').hidden=!player
+    if(!player)return
+    const choose=diverged()
+    const saved=remote && remote.revision===latest?.checkpoint
+    const date=remote && new Date(remote.savedAt).toLocaleString(locale(),{dateStyle:'short',timeStyle:'short'})
+    el('cloud').classList.toggle('pending',!saved)
+    el('status').textContent=saving?word('saving'):choose?word('choose'):
+      saved?word('saved')+' · '+date:word('pending')
+    el('choices').hidden=!choose
+    if(choose){
+      el('date').textContent=word('cloud')+' · '+date
+      el('remote').textContent=describe(remote)
+      el('local').textContent=describe(latest)
+    }
+  }
+  function confirmBase(){
+    if(base)window.unityInstance?.SendMessage('/Lost Drive','CloudSaved',base)
+  }
+  function compare(board){
+    user(board.me?.name||null)
+    if(!player)return
+    const cloud=board.me.cloud
+    if(cloud?.revision!==remote?.revision)confirmation()
+    remote=cloud
+    // Never use a revision observed on another device as our write permission.
+    if(remote===null)base=null
+    else if(remote && (remote.revision===latest?.checkpoint ||
+             (base===undefined && remote.revision===latest?.parent))){
+      base=remote.revision
+      confirmBase()
+    }
+  }
+  async function sync(expected=base){
+    if(!player || !latest || expected===undefined || expected===latest.checkpoint)return false
+    const {game,stats}=latest
+    lastAttempt=Date.now()
+    saving=true
+    if(box.open)cloudStatus()
+    try {
+      const result=await request('save',{...stats,game,actor:player,base:expected})
+      remote=result.cloud
+      base=remote.revision
+      confirmBase()
+      return true
+    }finally{
+      saving=false
+      if(box.open)cloudStatus()
+    }
+  }
+  async function refresh(){
+    let board=await request('board')
+    compare(board)
+    try {
+      if(!diverged() && await sync()){
+        board=await request('board')
+        compare(board)
+      }
+    }finally{ render(board) }
+  }
+  async function restore(revision){
+    const saved=await request('save')
+    if(!box.open)return
+    if(saved.actor!==player.toLowerCase())throw new Error('expired')
+    if(saved.cloud.revision!==revision)throw new Error('conflict')
+    applying=true
+    try {
+      window.unityInstance.SendMessage('/Lost Drive','LoadCloudYard',saved.game)
+      // Unity publishes the accepted save back via record(), after writing PlayerPrefs.
+      if(latest.checkpoint!==revision)throw new Error('badSave')
+      remote=saved.cloud
+      base=revision
+      box.close()
+    }finally{applying=false}
+  }
+  function confirmation(action){
+    el('confirmation').hidden=!action
+    el('options').hidden=!!action
+    if(!action)return
+    const revision=remote.revision
+    el('warning').textContent=word(action==='load'?'replaceLocal':'replaceCloud')
+    el('confirm').textContent=word(action)
+    el('confirm').onclick=()=>enqueue(async()=>{
+      confirmation()
+      if(!box.open)return
+      if(revision!==remote?.revision)throw new Error('conflict')
+      if(action==='load')await restore(revision)
+      else {
+        await sync(revision)
+        await refresh()
+      }
+    },true)
+    el('confirm').focus({preventScroll:true})
+  }
+  el('restore').onclick=()=>confirmation('load')
+  el('use-local').onclick=()=>confirmation('overwrite')
+  el('cancel').onclick=()=>confirmation()
+  function enqueue(operation,interactive=false) {
+    if(interactive) {
+      message('loading')
+      for(const button of box.querySelectorAll('button:not(.close)'))button.disabled=true
+    }
+    chain=chain.then(operation).then(()=>{
+      if(interactive||!mode)message('')
+    }).catch(async error=>{
+      if(error.message==='expired')user(null)
+      if(error.message==='conflict'){
+        base=undefined
+        try{
+          const board=await request('board')
+          compare(board)
+          if(box.open)render(board)
+        }catch{}
+      }
+      if(box.open) {
+        actions()
+        if(!player)el('best').hidden=true
+        message(error.message)
+      }
+    }).finally(()=>{
+      if(interactive)for(const button of box.querySelectorAll('button:not(.close)'))button.disabled=false
+    })
+  }
+  el('refresh').onclick=()=>enqueue(refresh,true)
+  el('register').onclick=()=>screen('register')
+  el('login').onclick=()=>screen('login')
+  el('back').onclick=()=>screen()
+  el('logout').onclick=()=>enqueue(async()=>{
+    await request('logout',{})
+    user(null)
+    actions()
+    el('best').hidden=true
+    await refresh()
+  },true)
+  form.onsubmit=event=>{
+    event.preventDefault()
+    if(!mode||el('submit').disabled)return
+    const route=mode
+    const credentials={name:el('nick').value.trim(),password:el('pass').value}
+    enqueue(async()=>{
+      const current=await request(route,credentials)
+      user(current.name)
+      box.classList.remove('inviting')
+      form.reset()
+      screen()
+      actions()
+      await refresh()
+    },true)
+  }
+  el('continue').onclick=el('close').onclick=()=>box.close()
+  box.onclose=()=>{
+    el('pass').value=''
+    document.getElementById('unity-canvas').focus({preventScroll:true})
+  }
+  function showBoard(inviting){
+    confirmation()
+    box.classList.toggle('inviting',inviting)
+    box.querySelectorAll('[data-word]').forEach(node=>node.textContent=word(node.dataset.word))
+    el('close').setAttribute('aria-label',word('close'))
+    el('table').hidden=el('empty').hidden=el('best').hidden=true
+    actions()
+    screen()
+    box.showModal()
+  }
+  function eligible(){
+    try {
+      return latest && !player && !box.open && navigator.onLine &&
+        !localStorage.getItem(marker) && !localStorage.getItem(offered)
+    }catch{return false}
+  }
+  function schedule(flush){
+    if(applying || box.open || (!player&&!retrySession) || diverged() || latest?.checkpoint===base)return
+    clearTimeout(timer)
+    const delay=flush?0:Math.max(0,10000-(Date.now()-lastAttempt))
+    timer=setTimeout(()=>enqueue(async()=>{
+      if(retrySession || (player && remote===undefined)){
+        lastAttempt=Date.now()
+        compare(await request('board',null,3000))
+      }
+      if(!diverged())await sync()
+    }),delay)
+  }
+  // On startup, wait for Unity's local checkpoint before checking the account.
+  async function welcome(returning){
+    const board=await request('board',null,retrySession?3000:1500)
+    compare(board)
+    if(player){
+      if(diverged()){
+        showBoard(false)
+        render(board)
+      }else schedule(true)
+    } else if(returning && board.me===null && eligible()){
+      showBoard(true)
+      localStorage.setItem(offered,'1')
+    }
+  }
+  window.yardOnline={
+    checking:null,
+    ready:confirmBase,
+    active(){return !!this.checking || box.open},
+    offer(returning){
+      try {retrySession=!!localStorage.getItem(marker)}catch{}
+      if(this.checking || (!retrySession && !(returning && eligible())))return false
+      this.checking=welcome(returning).catch(()=>{}).finally(()=>{this.checking=null})
+      return true
+    },
+    open(){
+      if(this.active())return
+      showBoard(false)
+      enqueue(refresh,true)
+    },
+    record(stats,game,flush) {
+      if(game!==latest?.game){
+        const {state,checkpoint,parent}=JSON.parse(game)
+        latest={...stats,stats,game,checkpoint,parent,seconds:state.time+(state.restTime??0),balance:state.income-state.cost}
+      }
+      schedule(flush)
+    }
+  }
+  window.addEventListener('online',()=>schedule(true))
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)schedule(true)
+  })
 </script>
 </body>
 </html>

@@ -12,7 +12,11 @@ if curl -fsS --max-time 2 "$url" 2>/dev/null | grep -q 'Lost Drive ·'; then
   open "$url"
   exit
 fi
-python3 -m http.server 4182 --bind 127.0.0.1 --directory Unity/Build/Web &
+if node -e 'process.exit(+process.versions.node.split(".")[0] >= 22 ? 0 : 1)' 2>/dev/null && [[ -d server/node_modules/mongodb ]]; then
+  node server/start.mjs --preview &
+else
+  python3 -m http.server 4182 --bind 127.0.0.1 --directory Unity/Build/Web &
+fi
 server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT
 for i in {1..50}; do

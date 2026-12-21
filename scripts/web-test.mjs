@@ -63,6 +63,8 @@ try {
       await page.touchscreen.tap(332,328)
       await photo('portrait-grocer')
       await checkColor(66,298,131,49,[35,73,69],'Apple tap did not fill the basket')
+      // The starter sandwich has stock. Its eat button must start level with the stepper.
+      await checkColor(178,391,35,8,[11,115,105],'Eat button too low in portrait')
       await page.touchscreen.tap(343,150)
       await page.waitForTimeout(430)
       await page.touchscreen.tap(72,72)
@@ -76,6 +78,26 @@ try {
       await page.touchscreen.tap(218,811)
       const shop = await photo('portrait-shop')
       await checkColor(27,151,45,40,[255,196,68],'Touch did not open equipment shelf')
+      // At 1.2x UI scale the right chevron used to rotate outside the button.
+      await page.setViewportSize({width:468,height:1056})
+      await page.waitForTimeout(620)
+      const bright=[255,249,232], muted=[120,147,151]
+      const checkArrows=async (back,next)=>{
+        await checkColor(299,889,14,20,back,'Missing back arrow in the scaled shop')
+        await checkColor(411,889,14,20,next,'Missing forward arrow in the scaled shop')
+      }
+      await checkArrows(muted,bright)
+      await page.touchscreen.tap(418,899)
+      await photo('portrait-shop-next')
+      await checkArrows(bright,muted)
+      await page.touchscreen.tap(418,899)
+      await page.waitForTimeout(320)
+      await checkArrows(bright,muted)
+      await page.touchscreen.tap(306,899)
+      await page.waitForTimeout(380)
+      await checkArrows(muted,bright)
+      await page.setViewportSize({width:390,height:844})
+      await page.waitForTimeout(620)
       // A locked price opens the matching stage. Closing it returns to the same shelf.
       await page.touchscreen.tap(103,668)
       await photo('portrait-unlocks')
@@ -113,6 +135,7 @@ try {
       await page.touchscreen.tap(418,165)
       await photo('landscape-grocer')
       await checkColor(122,136,138,48,[35,73,69],'Landscape basket did not accept an item')
+      await checkColor(257,227,45,8,[11,115,105],'Eat button too low in landscape')
       await checkColor(339,161,14,9,[255,249,232],'Missing minus sign in the grocery basket')
       await page.touchscreen.tap(345,165)
       await page.waitForTimeout(430)
@@ -162,6 +185,7 @@ try {
       await page.mouse.click(910,285,{delay:120})
       await photo('grocer')
       await checkColor(414,253,190,58,[35,73,69],'G did not open the grocery basket')
+      await checkColor(740,350,44,8,[11,115,105],'Eat button too low on desktop')
       await page.keyboard.press('g',{delay:120})
       await page.waitForTimeout(350)
       await page.keyboard.press('u',{delay:120})
@@ -265,6 +289,11 @@ try {
       await page.waitForFunction(() => window.unityInstance && document.querySelector('#loader').hidden,
         null, {timeout: 90000})
       await page.waitForTimeout(1050)
+      // A returning guest can keep the original yard without registering.
+      if(await page.locator('#rank-continue').isVisible()){
+        await page.locator('#rank-continue').click()
+        await page.waitForTimeout(350)
+      }
       await page.mouse.click(925,45,{delay:120})
       await page.waitForTimeout(450)
       await page.mouse.click(425,245,{delay:120})
