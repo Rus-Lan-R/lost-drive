@@ -128,6 +128,7 @@ namespace LostDrive
             view?.Dispose();
             yardMap?.Dispose();
             sounds?.Dispose();
+            DisposeComputer();
             if(rays)Destroy(rays);
             if(contactShadow)Destroy(contactShadow);
             if(twinkle)Destroy(twinkle);
@@ -193,6 +194,7 @@ namespace LostDrive
             if(menu!="pause")view.watchBike=false;
             shopInfo=findItem=null;
             panel=menu;
+            if(menu=="computer")EnterComputer();
             page=0;
             ResetInput();
             if(menu!="") Save();
@@ -300,6 +302,7 @@ namespace LostDrive
             ResetGrab();
             movingPlan=unitDragging=false;
             hoverUnit=pressedUnit=null;
+            g.focus=view.hovered=view.selected=null;
             pressedOutlet=-1;
             dragId=stickId=actionId=-1;
             g.motion.Stop();
@@ -430,6 +433,11 @@ namespace LostDrive
                 controls.Clear();
                 ResetInput();
             }
+            // Menu handlers have their own early returns. Advance the yard
+            // once before dispatch, without forwarding any gameplay controls.
+            float dt=Min(.11f,Time.deltaTime);
+            if(panel!="")AdvancePlay(dt,null,false);
+            if(panel is "computer" or "result" or "coin" or "coins"){ComputerKeys();return;}
             if(panel=="victory"){VictoryFrame();return;}
             if(panel=="progress")
             {
@@ -465,12 +473,7 @@ namespace LostDrive
                 if(panel=="shop"&&category==RobotsTab)Show("");else OpenFleet();
                 return;
             }
-            if(panel=="monitor")
-            {
-                movement.x=movement.z=0;
-                AdvancePlay(Min(.11f,Time.deltaTime),null,false);
-                return;
-            }
+            if(panel=="monitor")return;
             if(Input.GetKeyDown(KeyCode.C)&&HasBelt&&panel==""){StartPlacement();return;}
             if(Input.GetKeyDown(KeyCode.P))
             {
@@ -510,7 +513,6 @@ namespace LostDrive
                     break;
                 }
             if(panel!="")return;
-            float dt=Min(.11f,Time.deltaTime);
             if(Input.touchCount>0)
             {
                 Touches();
@@ -565,16 +567,43 @@ namespace LostDrive
             bool sprint=stickRun||Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift);
             AdvancePlay(dt,work,sprint);
         }
+        public static bool StepMenu(Game game,string menu,float dt)
+        {
+            // Reset confirmation belongs to the pause screen. Normal play
+            // has its own tick with movement and tool input.
+            if(menu is "" or "pause" or "reset")return false;
+            game.Step(dt,null);
+            return true;
+        }
+
+        // Robots and deliveries can change an idle preview's surroundings.
+        // Check routes and clearance less often than the animation frame rate.
+        float nextPreviewCheck;
+        void RefreshLivePreview()
+        {
+            if(Time.unscaledTime<nextPreviewCheck)return;
+            nextPreviewCheck=Time.unscaledTime+.4f;
+            if(panel is "place" or "locate")RefreshPlan(recheck:true);
+            else if(panel=="reach")newTarget=g.NextArmTarget(g.ArmAt(editing));
+            else if(panel=="worksite" || (panel=="unit" && unitPlacing && grab==GrabPhase.None))
+                RefreshZoneRoute();
+        }
+
         void AdvancePlay(float dt,Pos work,bool sprint)
         {
             bool driving=s.hasTrip, atGate=g.waiting;
-            g.Step(dt,movement,work,sprint,working&&work==null);
+            if(panel=="")g.Step(dt,movement,work,sprint,working&&work==null);
+            else
+            {
+                if(!StepMenu(g,panel,dt))return;
+                RefreshLivePreview();
+            }
             if(!driving&&s.hasTrip&&Pos.Dist(p,gate)<19) sounds.Play("horn");
             if(!atGate&&g.waiting&&!s.deliveryPaused)
                 Notify("Грузовик ждёт. Освободи площадку",null,null);
             nearby=g.NearPiece();
             view.selected=panel==""&&ShowItem?nearby:null;
-            view.Frame(dt);
+            view.Frame(dt,keepCamera:panel is "unit" or "place" or "locate" or "reach");
             TickLevels(dt);
             if(rankTime<=0)TickAwards(dt);
             int step=FloorToInt(g.motion.strideDistance/Models.Footfall+.5f);

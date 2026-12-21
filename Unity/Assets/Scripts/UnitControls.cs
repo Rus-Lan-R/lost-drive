@@ -147,13 +147,13 @@ namespace LostDrive
 
         Vector2 GroundPin(Pos pos)=>Project(pos.At(g.ground.Get(pos.x,pos.z)+.1f));
 
-        void SiteMarker(Color tint,bool direct=false)
+        void SiteMarker(Color tint,Pos site,Pos end,bool direct=false)
         {
-            ArmRadius(unit=="digbot"&&!direct?routeEnd:nextSite,g.ZoneRadius(unit,nextSize),tint);
-            var a=GroundPin(nextSite);
-            if(routeEnd!=null)
+            ArmRadius(unit=="digbot"&&!direct?end:site,g.ZoneRadius(unit,nextSize),tint);
+            var a=GroundPin(site);
+            if(end!=null)
             {
-                var b=GroundPin(routeEnd);
+                var b=GroundPin(end);
                 int n=CeilToInt(Vector2.Distance(a,b)/13);
                 for(int i=1;i<n;i++)
                 {
@@ -183,10 +183,11 @@ namespace LostDrive
             bool valid=!unitPlacing||ValidUnitSite;
             if(Paint)
             {
-                if(unitPlacing)SiteMarker(valid?tint:Rose);
+                if(unitPlacing)SiteMarker(valid?tint:Rose,nextSite,routeEnd);
                 else
                 {
-                    if(!roam)ArmRadius(unit=="digbot"?routeEnd:nextSite,g.ZoneRadius(unit,nextSize),tint);
+                    if(unit=="digbot")SiteMarker(tint,s.digbot,g.WorkSite(unit),true);
+                    else if(!roam)ArmRadius(nextSite,g.ZoneRadius(unit,nextSize),tint);
                     UnitTag(unit);
                 }
             }
@@ -237,6 +238,7 @@ namespace LostDrive
             float col=(w-68)/3;
             if(Button(new Rect(x,y,col,41),"Позиция",null,true,true,slim?14:16))
             {
+                if(unit=="digbot")SelectZone(unit);
                 unitPlacing=true;
                 roam=false;
                 // Drones and haulers can be far from their assigned centre.

@@ -100,7 +100,7 @@ namespace LostDrive
                 var partner=PartnerSite(id);
                 if(partner!=null&&Pos.Dist(partner,s.site)>.01f)SetWorkSite(id,partner);
                 else if((id=="stacker"||id=="digbot")&&partner==null&&BeltSite() is Pos near)
-                    SetWorkSite(id,near);
+                    AssignSite(id,near,2,null);
                 else PositionUnit(id,s.site);
             }
             if (id == "drone")

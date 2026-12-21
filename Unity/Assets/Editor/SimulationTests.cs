@@ -482,11 +482,13 @@ namespace LostDrive
             g.Step(.1f, null);
             Check(g.s.clues == 1 && g.circle != null && g.pending && g.s.items.Contains(can) && g.weight == g.capacity,
                 "full bag blocked clues or disks, or accepted extra scrap");
-            Check(!g.ReadDisk(disk.id).HasValue && g.pending, "unpaid repair consumed the disk");
+            Check(g.RepairFee(disk.id)==38 && !g.ReadDisk(disk.id).HasValue && g.pending,
+                "incorrect repair quote or unpaid repair consumed the disk");
             g.Sell();
             g = Reload(g, roundTrip);
             Check(g.s.drives.Contains(disk.id) && g.s.broken.Contains(disk.id) && g.s.clues == 1, "lost pending finds");
             Fund(g, "workshop");
+            Check(g.RepairFee(disk.id)==0, "computer charged for a workshop repair");
             int before = g.money;
             var result = g.ReadDisk(disk.id);
             int expected = 2 * Catalog.files[(disk.id + g.s.seed) % Catalog.files.Length].gain;

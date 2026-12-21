@@ -54,11 +54,14 @@ namespace LostDrive
         void SetPreview(Pos at)
         {
             nextSite=new Pos(at.x,at.z);
-            // The simulation is paused. Resolve the route once for both the
-            // preview and the overlap check, even on a large conveyor network.
+            RefreshZoneRoute();
+            zoneSaved=roam=false;
+        }
+
+        void RefreshZoneRoute()
+        {
             routeEnd=unit=="stacker"?g.StackerDock(nextSite):unit=="digbot"?g.DigbotStation(nextSite):null;
             canReachBelt=unit!="stacker"||routeEnd!=null;
-            zoneSaved=roam=false;
         }
 
         string ZoneHelp(bool valid)

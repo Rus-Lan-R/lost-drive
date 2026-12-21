@@ -6,27 +6,28 @@ namespace LostDrive
 {
     public sealed partial class YardView
     {
-        // Frame() is paused in the unit editor. Move just the hierarchy, including
-        // any held cargo, until the player releases the pointer.
+        // The machine still works at its real site. Offset its rendered
+        // hierarchy only after animation, including any cargo it picked up.
         Transform liftedActor;
-        Vector3 liftOrigin,liftGround;
+        Vector3 livePosition,liftOffset;
 
         public void LiftUnit(string id)
         {
             liftedActor=UnitActor(id);
             var pos=g.UnitPosition(id);
-            liftOrigin=liftedActor.position;
-            liftGround=pos.At(g.ground.Get(pos.x,pos.z));
+            livePosition=liftedActor.position;
+            liftOffset=livePosition-pos.At(g.ground.Get(pos.x,pos.z));
         }
 
         public void PreviewDrop(Pos at)
         {
-            liftedActor.position=liftOrigin+(at.At(g.ground.Get(at.x,at.z))-liftGround);
+            livePosition=liftedActor.position;
+            liftedActor.position=at.At(g.ground.Get(at.x,at.z))+liftOffset;
         }
 
         public void RestoreUnit()
         {
-            if(liftedActor)liftedActor.position=liftOrigin;
+            if(liftedActor)liftedActor.position=livePosition;
             liftedActor=null;
         }
     }
@@ -120,7 +121,7 @@ namespace LostDrive
         {
             if(!Paint)return;
             Color color=canDrop?tint:Rose;
-            SiteMarker(color,true);
+            SiteMarker(color,nextSite,routeEnd,true);
             string hint=Game.Metres(g.ZoneRadius(unit,nextSize))+"  ·  "+dropHint;
             float w=Min(386,W-24);
             var r=new Rect((W-w)/2,GroundPin(nextSite).y<H*.4f?H-58:12,w,45);

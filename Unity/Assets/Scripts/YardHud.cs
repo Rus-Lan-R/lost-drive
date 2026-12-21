@@ -29,7 +29,7 @@ namespace LostDrive
         void Layout()
         {
             scale=Max(.1f,Min(Screen.width/390f,Screen.height/620f,Max(1,Screen.height/880f)));
-            if(mobile&&(panel==""||WideFood||WideShop||panel=="progress"||panel=="achievements"||panel=="victory"||panel=="unit"||panel=="worksite"))
+            if(mobile&&(panel==""||WideFood||WideShop||panel=="progress"||panel=="achievements"||panel=="victory"||panel=="unit"||panel=="worksite"||panel=="computer"))
                 scale=Screen.width>Screen.height
                     ?Min(Screen.width/780f,Screen.height/400f)
                     :Min(Screen.width/390f,Screen.height/720f);

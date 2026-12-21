@@ -72,6 +72,8 @@ namespace LostDrive
 
         readonly List<SectionView> line = new List<SectionView>();
         int lineRevision = -1;
+        bool hasPlan;
+        int plannedArm=-1, plannedTip=-1;
         Material ghost,flow;
         Mesh guides;
 
@@ -79,6 +81,8 @@ namespace LostDrive
                          BeltSection[] group=null,int reconnect=-1,int outletIndex=-1)
         {
             lineRevision=-1;
+            hasPlan=point!=null;
+            plannedArm=plannedTip=-1;
             if(point==null)
             {
                 mat.SetVector("_Placement",Vector4.zero);
@@ -91,23 +95,30 @@ namespace LostDrive
             // draft. A merge into a branch with its own arm stores this one.
             int outlet=outletIndex>=0 ? outletIndex : index;
             var belt=line[outlet];
-            int relocating=-1, tip=-1;
             if (index==Conveyor.Count(g))
             {
-                relocating=index==0 ? 0 : g.ArmAt(belt.receiver);
-                tip=index;
+                plannedArm=index==0 ? 0 : g.ArmAt(belt.receiver);
+                plannedTip=index;
             }
             else if (belt.toBelt && belt.receiver!=Conveyor.Receiver(g,outlet))
             {
-                relocating=g.ArmAt(belt.receiver);
-                tip=Conveyor.OutletTip(g,outlet);
-                if (g.ArmAt(tip)>=0) tip=-1;
+                plannedArm=g.ArmAt(belt.receiver);
+                plannedTip=Conveyor.OutletTip(g,outlet);
+                if (g.ArmAt(plannedTip)>=0) plannedTip=-1;
             }
-            ArmFrame(relocating,tip);
+            ArmFrame(plannedArm,plannedTip);
         }
 
         void ConveyorFrame()
         {
+            // Keep the draft mesh and temporary arm mounts. Cargo still
+            // belongs to the installed network until the player confirms.
+            if(hasPlan)
+            {
+                MoveLoads();
+                ArmFrame(plannedArm,plannedTip);
+                return;
+            }
             int count=Conveyor.Count(g);
             if(count==0&&line.Count==0)return;
             if(line.Count!=count||lineRevision!=g.ground.revision)
@@ -163,7 +174,7 @@ namespace LostDrive
                 var rotation=Quaternion.Euler(0,Conveyor.Degrees(turn),0);
                 var belt=line[i];
                 belt.moving=editing;
-                belt.staysPut=!editing || (i<Conveyor.Count(g) && Conveyor.SamePose(g,i,at,turn,Conveyor.Raised(g,i)));
+                belt.staysPut=!editing || Conveyor.SamePose(g,i,at,turn,pose.raised);
                 belt.raised=pose.raised;
                 // The stock actor contains only the four short legs.
                 belt.renderer.enabled=!belt.raised;

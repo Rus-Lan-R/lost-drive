@@ -231,25 +231,30 @@ namespace LostDrive
             FocusPlan();
         }
 
-        void RefreshPlan()
+        int planRevision;
+        void RefreshPlan(bool recheck=false)
         {
+            bool wasValid=invalid==null;
             splitAt=-1;
             gapAfter=Adding ? Conveyor.GapAfter(g,receiver,planned,plannedTurns) : -1;
-            if (shape!=null)
+            if (!recheck && shape!=null)
             {
                 shape.Move(planned,plannedTurns,plannedRaised);
                 var selected=shape.parts[editing];
                 planned=new Pos(selected.x,selected.z);
                 plannedTurns=selected.turns;
+            }
+            // Changes in the yard must not redirect an outlet or move a draft.
+            if(!recheck)PreviewOutlet();
+            if (shape!=null)
+            {
                 invalid=Conveyor.GroupProblem(g,shape.parts,out splitAt);
-                PreviewOutlet();
                 joined=splitAt<0 && (!ChangeOutlet || Destination<0 || Conveyor.OutletLinked(outletIndex,
                     OutletPoint,OutletTurns,Conveyor.Position(g,Destination),Conveyor.Turns(g,Destination)));
                 breaksLine=false;
             }
             else
             {
-                PreviewOutlet();
                 invalid=ChangeOutlet && Conveyor.SamePose(g,editing,planned,plannedTurns,plannedRaised)
                     ? null : Conveyor.Problem(g,planned,plannedTurns,editing,plannedRaised);
                 if (OutletTools) joined=Destination<0 || Conveyor.OutletLinked(editing,planned,plannedTurns,
@@ -261,6 +266,8 @@ namespace LostDrive
                 breaksLine=Conveyor.BreaksFeeders(g,editing,planned,plannedTurns);
             }
             stepAside=invalid==null && Conveyor.NeedsClearance(g,planned,plannedTurns,plannedRaised,shape?.parts);
+            if(recheck && wasValid==(invalid==null) && planRevision==g.ground.revision)return;
+            planRevision=g.ground.revision;
             view.Plan(planned,invalid==null,plannedTurns,editing,receiver,plannedRaised,shape?.parts,reconnect,outletIndex);
         }
 

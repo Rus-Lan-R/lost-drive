@@ -18,6 +18,8 @@ namespace LostDrive
         void Modal()
         {
             Box(new Rect(0,0,W,H),Rgb(0x071619,163),0);
+            if(panel=="computer"){Computer();return;}
+            if(panel is "coin" or "coins" or "result"){ComputerDialog();return;}
             string title;
             float height;
             switch(panel)
@@ -31,19 +33,15 @@ namespace LostDrive
                 case "truck":title="Поставки";height=582;break;
                 case "contract":title="Договор";height=546;break;
                 case "journal":title="Дело о пропаже";height=551;break;
-                case "computer":title="Компьютер";height=CoinShortcutY+147+(s.found?56:0);break;
-                case "coin":title="Кошелёк найден";height=514;break;
-                case "coins":title="Коллекция монет";height=587;break;
-                case "result":title="Файл восстановлен";height=W<524?406:322;break;
                 case "reset":title="Новая свалка";height=249;break;
                 default:title="Пауза";height=582;break;
             }
-            float cardWidth=Min(W-22,WideFood?750:panel=="coin"||panel=="coins"?480:640);
+            float cardWidth=Min(W-22,WideFood?750:640);
             var card=new Rect((W-cardWidth)/2,(H-height)/2,cardWidth,height);
             Card(card,Panel,23);
             left=card.x+18;top=card.y+67;width=card.width-36;
             Text(new Rect(left,card.y+12,width-54,42),title,compact?23:28,Cream,true);
-            if(panel=="food"||panel=="computer"||panel=="upgrades"||panel=="upgrade")
+            if(panel=="food"||panel=="upgrades"||panel=="upgrade")
                 Text(new Rect(left+width-174,card.y+12,121,42),Cash(g.money),17,Gold,true,TextAnchor.MiddleRight);
             if(Button(new Rect(card.xMax-55,card.y+11,40,40),"","close")){Show(panel=="locate"?"place":"");return;}
             switch(panel)
@@ -56,10 +54,6 @@ namespace LostDrive
                 case "truck":TruckPanel();break;
                 case "contract":Contracts();break;
                 case "journal":Journal();break;
-                case "computer":Computer();break;
-                case "coin":CoinResult();break;
-                case "coins":CoinAlbum();break;
-                case "result":FileResult();break;
                 case "reset":
                     Line(0,"Текущая свалка, все покупки и находки будут удалены. Начать заново?",18,85);
                     if(Half(109,false,"Отмена",true))Show("pause");
@@ -242,49 +236,6 @@ namespace LostDrive
             var goal=Goal();
             if(goal.action=="journal")Line(408,goal.title,16,47,true);
             else if(Button(Row(408,47),goal.title,"task",false,true,16))GoalClick(goal.action);
-        }
-        float CoinShortcutY=>!g.pending?102:68+65*Min(4,s.drives.Count)+(s.drives.Count>4?50:0);
-        void ComputerShortcuts()
-        {
-            CoinShortcut(CoinShortcutY);
-            if(panel=="computer"&&s.found&&Button(Row(CoinShortcutY+67,46),"Повторить победу","bitcoin"))
-                Celebrate(true);
-        }
-        void Computer()
-        {
-            if(!AtComputer){Mark(pc);return;}
-            if(!g.pending)
-            {
-                Line(0,"Принеси диск из кучи или с рейса электроники. На нём могут остаться биткоины или миллионы дешёвых монет.",17,90);
-                ComputerShortcuts();
-                return;
-            }
-            Line(0,"Проверь диски. На них бывают старые файлы и кошельки с криптой.",17,54);
-            for(int i=0;i<4;i++)
-            {
-                int index=4*page+i;
-                if(index>=s.drives.Count)break;
-                int id=s.drives[index];
-                int fee=s.broken.Contains(id)&&!g.Has("workshop")?38:0;
-                if(Button(Row(63+i*65,52),"HDD #"+id+(fee>0?"    Починить за $38":"    Проверить"),"disk",i==0,g.money>=fee,16))
-                {
-                    var file=g.ReadDisk(id);
-                    if(!file.HasValue)return;
-                    if(g.CoinReceipt.HasValue)
-                    {
-                        Show("coin");
-                        walletOpened=Time.unscaledTime;
-                        return;
-                    }
-                    if(id==s.heroDisk){Celebrate(false);return;}
-                    fileIndex=g.FileIndex(id);
-                    fileGain=file.Value.gain;
-                    fileOpened=Time.unscaledTime;
-                    Show("result");return;
-                }
-            }
-            Pager(s.drives.Count,4,324);
-            ComputerShortcuts();
         }
         void Pause()
         {

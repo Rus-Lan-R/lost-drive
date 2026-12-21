@@ -122,20 +122,20 @@ namespace LostDrive
             float elapsed=Time.unscaledTime-fileOpened;
             bool narrow=width<466;
             var stage=Row(0,narrow?214:130);
-            Box(stage,Rgb(0x1b393e),16);
+            PcFrame(stage,PcPaper,true);
             float artW=narrow?116:142;
             var art=Row(narrow?3:11,106,narrow?(width-artW)/2:5,artW);
             if(Paint)FileGag(art,fileIndex,elapsed);
             float x=narrow?11:artW+12,w=width-x-11,y=narrow?109:9;
             var align=narrow?TextAnchor.MiddleCenter:TextAnchor.MiddleLeft;
-            Text(Row(y,31,x,w),file.title,FitTitle(file.title,w,narrow?16:20),Gold,true,align);
-            Text(Row(y+30,narrow?68:78,x,w),file.text,narrow?16:18,Cream,false,align,true);
+            Text(Row(y,31,x,w),file.title,FitTitle(file.title,w,narrow?16:20),PcBlue,true,align);
+            Text(Row(y+30,narrow?68:78,x,w),file.text,narrow?16:18,PcInk,false,align,true);
             float line=stage.height+8;
-            Text(Row(line,43,5),"За восстановление",16,Faint);
+            Text(Row(line,43,5,width-127),"За восстановление",16,PcInk);
             float bump=Sin(Clamp01((elapsed-.24f)/.4f)*PI);
-            Text(Row(line,43,width-120,112),"+"+Cash(fileGain),RoundToInt(22+3*bump),Mint,true,TextAnchor.MiddleRight);
+            Text(Row(line,43,width-120,112),"+"+Cash(fileGain),RoundToInt(22+3*bump),PcGreen,true,TextAnchor.MiddleRight);
             Glints(new Vector2(left+width-40,top+line+22),25,(elapsed-.21f)/.65f,Gold);
-            if(Button(Row(line+52,46),g.pending?"Следующий диск":"Готово",null,true))
+            if(PcButton(Row(line+52,46),g.pending?"Следующий диск":"Готово","Enter"))
                 Show(g.pending?"computer":"");
         }
     }

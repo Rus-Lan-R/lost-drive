@@ -47,7 +47,31 @@ namespace LostDrive
             d.cycle = d.volume > 0 ? ScoopAt : 0;
         }
 
-        float ScoopRadius(float x, float z, float reach)
+        // A belt can be moved or equipped after the excavator was parked.
+        // Update only its own automatic order, never the shared yard anchor.
+        Pos AimDigbot()
+        {
+            if (ArmCount == 0) return null;
+            var zone = Assigned("digbot");
+            var site = WorkSite("digbot");
+            if (zone?.fixedPile == true || (Has("stacker") && Pos.Dist(site, WorkSite("stacker")) < .01f))
+                return null;
+            var landing = ArmLanding(s.digbot, out var intake);
+            if (landing == null || Pos.Dist(landing, site) < .01f) return intake;
+            var d = s.digbot;
+            if (d.volume > 0)
+            {
+                // Swing from the previous landing to the new one with the
+                // same cargo. Restart after the cut, so it cannot dig twice.
+                d.sx = site.x;
+                d.sz = site.z;
+                d.cycle = ScoopAt;
+            }
+            StoreZone("digbot", landing, ZoneSize("digbot"));
+            return intake;
+        }
+
+        float ScoopRadius(float x, float z, float reach, Pos intake)
         {
             var d = s.digbot;
             float dx = x - d.x, dz = z - d.z;
@@ -57,13 +81,19 @@ namespace LostDrive
             float ux = x - pile.x, uz = z - pile.z;
             // Reserve the whole cutting footprint, not just the bucket centre.
             float radius = Min(1.1f, Min(distance - 1.1f, Sqrt(ux * ux + uz * uz) - 2.25f));
+            if (intake != null)
+            {
+                // A cut must bring material closer to the intake.
+                float ax = x - intake.x, az = z - intake.z;
+                radius = Min(radius, Sqrt(ax * ax + az * az) - Pos.Dist(pile, intake));
+            }
             return radius < .45f ? 0 : radius;
         }
 
         bool ClearSwing(float x, float z, float radius)
         {
             if (Abs(x) + radius > 46 || z - radius < -50 || z + radius > 24 ||
-                YardObstacles.Blocked(this, x, z, radius + Ground.Cell * .5f)) return false;
+                DigReserved(x, z, radius) || YardObstacles.Blocked(this, x, z, radius + Ground.Cell * .5f)) return false;
             var d = s.digbot;
             float dx = x - d.x, dz = z - d.z;
             int steps = CeilToInt(Sqrt(dx * dx + dz * dz) / Ground.Cell);
@@ -75,7 +105,7 @@ namespace LostDrive
             return true;
         }
 
-        bool FindScoop(DigbotUnit d)
+        bool FindScoop(DigbotUnit d, Pos intake)
         {
             float reach = WorkRadius("digbot"), best = 0;
             const float step = Ground.Cell;
@@ -86,7 +116,7 @@ namespace LostDrive
             {
                 float h = ground.Get(x, z);
                 if (h < .09f) continue;
-                float radius = ScoopRadius(x, z, reach);
+                float radius = ScoopRadius(x, z, reach, intake);
                 float score = Min(h, 1.5f) * radius * radius;
                 if (score <= best || !ClearSwing(x, z, radius)) continue;
                 d.sx = x;
@@ -100,17 +130,21 @@ namespace LostDrive
         {
             var d = s.digbot;
             if (d.off || (digbotRetry -= dt) > 0) return;
-            if (d.cycle == 0 && (StackBlocked || StackFull || !FindScoop(d)))
+            if (d.cycle == 0)
             {
-                digbotRetry = 1;
-                return;
+                var intake = AimDigbot();
+                if (StackBlocked || StackFull || !FindScoop(d, intake))
+                {
+                    digbotRetry = 1;
+                    return;
+                }
             }
             if (!DrawBattery(4,dt,.40f)) return;
             float before = d.cycle;
             d.cycle += dt * (1 + .2f * Bonus("digbot")) / 6;
             if (before < ScoopAt && d.cycle >= ScoopAt)
             {
-                float radius = ScoopRadius(d.sx, d.sz, WorkRadius("digbot"));
+                float radius = ScoopRadius(d.sx, d.sz, WorkRadius("digbot"), AimDigbot());
                 if (radius <= 0 || StackBlocked || StackFull || !ClearSwing(d.sx, d.sz, radius))
                 { d.cycle = 0; return; }
                 d.volume = ground.Dig(d.sx, d.sz, radius, .68f);
@@ -120,6 +154,8 @@ namespace LostDrive
             }
             if (d.volume > 0 && d.cycle >= PourAt)
             {
+                AimDigbot();
+                if (d.cycle < PourAt) return;
                 float deposited = StackBlocked || StackFull ? 0 : ground.StackBucket(this, d.volume);
                 d.moved += deposited;
                 d.volume -= deposited;

@@ -38,19 +38,25 @@ namespace LostDrive
             return false;
         }
 
-        bool DigReserved(Pos at)
+        const float ArmCutRadius = 1.12f, ArmBeltClearance = .67f;
+
+        bool DigReserved(float x, float z, float margin = 0)
         {
+            float separation = ArmCutRadius + margin;
             for(int i=0,n=ArmCount;i<n;i++)
             {
                 var job=ArmJobAt(i);
-                if(job!=null && job.target==0 && job.elapsed<ArmJob.Grab && Pos.Dist(job,at)<1.12f)return true;
+                if(job==null || job.target!=0 || job.elapsed>=ArmJob.Grab)continue;
+                float dx=job.x-x, dz=job.z-z;
+                if(dx*dx+dz*dz<separation*separation)return true;
             }
             return false;
         }
 
         readonly struct WorkArea
         {
-            readonly Pos input, belt;
+            public readonly Pos input;
+            readonly Pos belt;
             readonly Vector2 mount;
             readonly float low, high, reach;
             readonly int turns;
@@ -109,7 +115,8 @@ namespace LostDrive
                     if (h < .095f || !Contains(probe,h) || exclude?.Contains(probe,h)==true) continue;
                     float rank = h + .13f*(Pos.Dist(probe,belt)-Pos.Dist(probe,input));
                     // Only candidates that could beat the best bite need a full line check.
-                    if ((rank <= score && y>0) || g.DigReserved(probe) || Conveyor.OverlapsAny(g,probe,.67f)) continue;
+                    if ((rank <= score && y>0) || g.DigReserved(probe.x,probe.z) ||
+                        Conveyor.OverlapsAny(g,probe,ArmBeltClearance)) continue;
                     score=rank; x=probe.x; z=probe.z; y=h;
                 }
                 return y > 0 ? new ArmJob { kind="bag", x=x, z=z, y=y } : null;
@@ -147,7 +154,7 @@ namespace LostDrive
                 float h = ground.Get(job.x,job.z);
                 if (h < .095f || !area.Contains(job,h)) return false;
                 job.y = h;
-                float volume = ground.Dig(job.x,job.z,1.12f,.44f);
+                float volume = ground.Dig(job.x,job.z,ArmCutRadius,.44f);
                 if (volume <= 0) return false;
                 s.volume += volume;
                 dust?.Invoke(job,.78f);

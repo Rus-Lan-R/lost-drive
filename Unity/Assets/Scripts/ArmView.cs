@@ -32,7 +32,7 @@ namespace LostDrive
                 if (rig.section < 0) rig.mount.gameObject.SetActive(true);
                 rig.section = section;
                 var belt = line[section];
-                rig.Frame(this, i, rank, belt, belt.moving || i == relocating);
+                rig.Frame(this, i, rank, belt, !belt.staysPut || i == relocating);
             }
         }
 

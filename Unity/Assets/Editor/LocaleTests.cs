@@ -32,6 +32,11 @@ namespace LostDrive
                 Check("Радиус 4,3 м");
                 Check("Секция 12 / 14");
                 Check("День 1\nОтдых и еда");
+                Check("Диски  12");
+                Check("Монеты  3/6");
+                Check("Ремонт $38");
+                Check("Проверено  14");
+                Check("Не хватает $9");
                 if(!book.Get("Уровень 2").Contains("2")||book.Get("WASD  ·  $17")!="WASD  ·  $17")
                     throw new Exception("Counter or hotkey changed");
                 if(lang==3)book.Shape("हिन्दी वाह");

@@ -335,13 +335,15 @@ namespace LostDrive
 
         public int FileIndex(int id) => (int)(unchecked((uint)(id + s.seed)) % (uint)files.Length);
 
+        public int RepairFee(int id) => s.broken.Contains(id) && !Has("workshop") ? 38 : 0;
+
         public (string title, string text, int gain)? ReadDisk(int id)
         {
             if (!s.drives.Contains(id)) return null;
             bool damaged = s.broken.Contains(id);
             if (damaged)
             {
-                int fee = Has("workshop") ? 0 : 38;
+                int fee = RepairFee(id);
                 if (fee > money) return null;
                 s.cost += fee;
                 s.broken.Remove(id);

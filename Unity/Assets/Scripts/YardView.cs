@@ -49,8 +49,7 @@ namespace LostDrive
             Pieces();
         }
 
-        // Placement pauses Frame(). Translate the inspection camera without
-        // reattaching to the player or deriving its position from the preview.
+        // The placement editor owns the camera while the yard keeps moving.
         public void PanPlacement(Vector2 input, float dt)
         {
             if (input.sqrMagnitude < .0001f) return;
@@ -465,13 +464,15 @@ namespace LostDrive
             if(tier>0)trophy=Place("trophy"+tier,trailer.At(2.992f)+new Vector3(1.35f,0,.166f),-7);
         }
 
-        public void Frame(float dt)
+        public void Frame(float dt,bool keepCamera=false)
         {
             terrain.Refresh();
             Truck();
             GrocerFrame();
             SaucerFrame(dt);
             TrophyFrame();
+            // Motion and suspension use the previous real pose, not the cursor.
+            if(liftedActor)liftedActor.position=livePosition;
             Movers(dt);
             PowerFrame();
             ConveyorFrame();
@@ -479,6 +480,22 @@ namespace LostDrive
             AnimatePlant(dt);
             FurnishYard();
             Lighting();
+            if(!keepCamera)FollowCamera(dt);
+            Pieces();
+            for(int i=0;i<flecks.Length;i++)
+            {
+                ref Fleck f=ref flecks[i];
+                if(f.t==null||f.age>=f.life) continue;
+                f.v.y-=7*dt;
+                f.t.position+=f.v*dt;
+                f.age+=dt;
+                f.t.localScale=Vector3.one*Max(0,f.size*(1-f.age/f.life));
+                if(f.age>=f.life) f.t.gameObject.SetActive(false);
+            }
+        }
+
+        void FollowCamera(float dt)
+        {
             var s=g.s;
             Vector3 flat=Quaternion.Euler(0,angle,0)*Vector3.forward;
             // Look down more steeply when a near slope would hide the player.
@@ -516,17 +533,6 @@ namespace LostDrive
             else if(WatchingBike)size=Lerp(Max(5.2f+intro*1.45f,4.25f/cam.aspect),size,Ease((s.foodTrip.elapsed-CourierRoute.Outbound-1.5f)/1.05f));
             cam.orthographicSize=size;
             cam.transform.SetPositionAndRotation(center-rot*Vector3.forward*34,rot);
-            Pieces();
-            for(int i=0;i<flecks.Length;i++)
-            {
-                ref Fleck f=ref flecks[i];
-                if(f.t==null||f.age>=f.life) continue;
-                f.v.y-=7*dt;
-                f.t.position+=f.v*dt;
-                f.age+=dt;
-                f.t.localScale=Vector3.one*Max(0,f.size*(1-f.age/f.life));
-                if(f.age>=f.life) f.t.gameObject.SetActive(false);
-            }
         }
         public void Dispose()
         {

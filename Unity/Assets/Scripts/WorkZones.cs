@@ -11,6 +11,7 @@ namespace LostDrive
     {
         public string id;
         public int size;
+        public bool fixedPile; // Preserve a landing explicitly chosen on the map or in Position.
     }
 
     public sealed partial class Game
@@ -64,20 +65,55 @@ namespace LostDrive
 
         float WorkRadius(string id)=>ZoneRadius(id,ZoneSize(id));
 
-        // Direct dragging fixes the excavator pivot. Keep the bucket facing
-        // the previous pile, then try nearby angles on either side of it.
+        // Direct dragging fixes the pivot. Only keep the previous heading
+        // when there is no working arm close enough to take a load.
         public Pos DropPile(Pos point)
         {
             if(!Has("digbot") || !InYard(point) || YardObstacles.Blocked(this,point.x,point.z,.65f))return null;
+            var landing=ArmLanding(point,out _);
+            if(landing!=null)return landing;
             var previous=WorkSite("digbot");
             float heading=previous==null?0:Atan2(previous.z-s.digbot.z,previous.x-s.digbot.x);
+            return FindPile(point,heading,2.65f);
+        }
+
+        Pos ArmLanding(Pos pivot,out Pos intake)
+        {
+            intake=null;
+            Pos result=null;
+            if(ArmCount==0)return null;
+            float nearest=ArmReach+2.65f;
+            for(int i=0,n=ArmCount;i<n;i++)
+            {
+                int section=ArmSectionAt(i);
+                if(section<0 || ArmDisabled(i) || !ArmPowered(i))continue;
+                var port=Conveyor.Input(this,section);
+                float dx=port.x-pivot.x, dz=port.y-pivot.z;
+                float distance=Sqrt(dx*dx+dz*dz);
+                if(distance>nearest || !Conveyor.Connected(this,section))continue;
+                var area=new WorkArea(this,section,Bonus("arm"));
+                // Leave room for the pile in front of the rollers.
+                var pile=FindPile(pivot,Atan2(dz,dx),Clamp(distance-1.4f,1.65f,2.65f),area);
+                if(pile==null)continue;
+                nearest=distance;
+                intake=area.input;
+                result=pile;
+            }
+            return result;
+        }
+
+        Pos FindPile(Pos point,float heading,float distance,WorkArea? arm=null)
+        {
             var pile=new Pos();
-            for(int i=0;i<16;i++)
+            // When feeding an arm, try only the forward half of the swing.
+            for(int i=0;i<(arm.HasValue?7:16);i++)
             {
                 int step=(i+1)/2;
                 float angle=heading+(i%2==0?-step:step)*PI/8;
-                pile.x=point.x+2.65f*Cos(angle);
-                pile.z=point.z+2.65f*Sin(angle);
+                pile.x=point.x+distance*Cos(angle);
+                pile.z=point.z+distance*Sin(angle);
+                if(arm is WorkArea area && (!area.Contains(pile,ground.Get(pile.x,pile.z)) ||
+                    Conveyor.OverlapsAny(this,pile,ArmBeltClearance)))continue;
                 if(CanWorkAt(pile)&&FreeRoute(point,pile))return pile;
             }
             return null;
@@ -90,26 +126,33 @@ namespace LostDrive
             return site!=null && AssignSite(id,site,size,point);
         }
 
-        public bool SetWorkSite(string id,Pos at,int size=2) => AssignSite(id,at,size,null);
+        public bool SetWorkSite(string id,Pos at,int size=2) => AssignSite(id,at,size,null,true);
 
-        bool AssignSite(string id,Pos at,int size,Pos drop)
+        bool AssignSite(string id,Pos at,int size,Pos drop,bool manual=false)
         {
             if(UnitPosition(id)==null||!Has(id)||size<0||size>2)return false;
-            var z=Assigned(id);
             if(id=="robot"&&at==null)
             {
-                if(z!=null)s.zones.Remove(z);
+                s.zones.Remove(Assigned(id));
                 return true;
             }
             if(!CanWorkAt(at))return false;
+            var zone=StoreZone(id,at,size);
+            zone.fixedPile=id=="digbot" && manual;
+            PositionUnit(id,zone,drop);
+            return true;
+        }
+
+        WorkZone StoreZone(string id,Pos at,int size)
+        {
+            var z=Assigned(id);
             if(z==null)
             {
                 z=new WorkZone{id=id};
                 s.zones.Add(z);
             }
             z.x=at.x; z.z=at.z; z.size=size;
-            PositionUnit(id,z,drop);
-            return true;
+            return z;
         }
 
         // Only cancel an uncollected target. Physical cargo, partial bags,
