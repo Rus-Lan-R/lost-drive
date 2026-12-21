@@ -440,7 +440,7 @@ namespace LostDrive
             }
             if(Input.GetKeyDown(KeyCode.Escape))
             {
-                if(panel=="place"&&pickBelt)pickBelt=false;
+                if(panel=="place"&&pickBelt)SetInletPicker(false);
                 else if(panel=="place"&&pickingSpan)ResetSpan();
                 else if(panel=="place" && confirmRemoval)confirmRemoval=false;
                 else if(panel=="reach")ReturnToArm();

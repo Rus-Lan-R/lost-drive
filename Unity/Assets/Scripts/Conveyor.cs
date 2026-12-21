@@ -383,7 +383,9 @@ namespace LostDrive
         public static Pos Extend(Game g, int turns, int index = -1, int parent = -1, bool? raised = null)
         {
             if (index < 0) index = Count(g);
-            int receiver = Receiver(g,index,parent);
+            // Rotating a preview must follow its chosen inlet, even before
+            // Reconnect commits the change to an already installed section.
+            int receiver = CanDock(g,index,parent) ? parent : Receiver(g,index,parent);
             if (receiver == Local) return index < Count(g) ? Position(g,index) : Suggest(g,g.p,turns,index,raised);
             var target = Target(g, receiver);
             var forward = Forward(turns);

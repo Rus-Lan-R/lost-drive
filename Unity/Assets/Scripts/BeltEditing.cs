@@ -103,24 +103,77 @@ namespace LostDrive
             return true;
         }
 
-        // A socket is magnetic only at close range. Never silently replace a
-        // built-in outlet, or route an earlier link back into a newer feeder.
+        // Ordinary sections can only feed an earlier section. Hoppers have
+        // their own routing and can reorder the network through SetOutlet.
+        public static bool CanDock(Game g,int index,int target) =>
+            target>=0 && target<index && index<=Count(g) && !HasOutlet(g,index);
+
+        // A tap on a free inlet continues the belt. At a T, use the side
+        // from which the player approached instead of jumping across the line.
+        public static bool DockAtInlet(Game g,int index,int target,Pos from,bool raised,
+                                       out Pos point,out int heading)
+        {
+            point=null;
+            heading=0;
+            if (!CanDock(g,index,target)) return false;
+            int face=Turns(g,target);
+            if (HasFeeder(g,target,index))
+            {
+                float side=Vector2.Dot(Center(from)-Input(g,target),Axis(face));
+                face=TurnBy(face,side<0?-2:2);
+            }
+            return TryDock(g,index,target,face,raised,true,out point,out heading);
+        }
+
+        // Try the requested angle first, then alternate left and right.
+        // Keep the first footprint for the red preview if every fit is blocked.
+        public static bool TryDock(Game g,int index,int target,int turns,bool raised,bool findAngle,
+                                   out Pos point,out int heading)
+        {
+            point=null;
+            heading=turns;
+            if (index==0 ? target!=-1 || HasOutlet(g,0) : !CanDock(g,index,target)) return false;
+            var inlet=Target(g,target);
+            float best=float.PositiveInfinity;
+            for (int i=0;i<(findAngle?8:1);i++)
+            {
+                int offset=i%2==0 ? -i/2 : (i+1)/2;
+                int angle=TurnBy(turns,offset);
+                var at=Extend(g,angle,index,target,raised);
+                if (i==0) point=at;
+                var output=Center(at)+Port*Forward(angle);
+                if (!Linked(index,output,inlet) || Problem(g,at,angle,index,raised)!=null) continue;
+                // Preserve both neighbours before shortening the transfer.
+                float score=(output-inlet).magnitude+Abs(offset)*.6f+
+                    (BreaksFeeders(g,index,at,angle)?10:0);
+                if (score<best) { point=at; heading=angle; best=score; }
+                if (best<=Max(.88f,Abs(offset)*.6f) || (index==0 && best<4)) break;
+            }
+            return best<float.PositiveInfinity;
+        }
+
+        // This is a placement aid only. Actual transfer distances are unchanged.
+        const float SnapRadius=1.7f;
         public static Pos SnapJoint(Game g, Pos cursor, int turns, int index, int preferred, bool raised, out int parent)
         {
             parent=preferred;
-            if (preferred==Local) return cursor;
+            if (preferred==Local || index<0 || index>Count(g) || HasOutlet(g,index)) return cursor;
             Vector2 f=Forward(turns), center=Center(cursor);
-            float best=1.12f;
+            float best=SnapRadius*SnapRadius;
+            float reach=SnapRadius+(index==0?BinReach:SectionReach);
             Pos result=cursor;
             for(int i=index==0?-1:0;i<index;i++)
             {
                 var anchor=Target(g,i)-Port*f;
-                if ((anchor-center).sqrMagnitude>16) continue;
+                if ((anchor-center).sqrMagnitude>reach*reach) continue;
                 var snap=anchor+JointGap(g,index,i,f);
-                float score=(snap-center).sqrMagnitude+(i==preferred?0:.15f);
+                float score=(snap-center).sqrMagnitude+(i==preferred?0:.25f);
                 if (score>=best) continue;
                 var candidate=new Pos(snap.x,snap.y);
                 if(Problem(g,candidate,turns,index,raised)!=null)continue;
+                // A valid manual fit between two neighbours beats a snap
+                // that would pull the upstream belt out of reach.
+                if(BreaksFeeders(g,index,candidate,turns) && !BreaksFeeders(g,index,cursor,turns))continue;
                 parent=i;
                 best=score;
                 result=candidate;
@@ -130,8 +183,8 @@ namespace LostDrive
 
         public static bool Reconnect(Game g, Pos at, int turns, int index, int receiver, bool high)
         {
-            if (index<=0 || index>=Count(g) || receiver<0 || receiver>=index ||
-                Receiver(g,index)==Local || !Linked(index,Center(at)+Port*Forward(turns),Input(g,receiver))) return false;
+            if (index>=Count(g) || !CanDock(g,index,receiver) ||
+                !Linked(index,Center(at)+Port*Forward(turns),Input(g,receiver))) return false;
             if (!Move(g,at,turns,index,-1,high)) return false;
             var mounts=CaptureArmMounts(g);
             g.s.extensions[index-1].receiver=receiver+1;

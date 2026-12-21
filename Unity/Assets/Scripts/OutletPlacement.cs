@@ -34,11 +34,11 @@ namespace LostDrive
         public static Pos SnapOutlet(Game g,int index,Pos cursor,int turns,bool raised)
         {
             var front=Center(cursor)+Port*Forward(turns);
-            float best=1.15f*1.15f;
+            float best=SnapRadius*SnapRadius;
             var result=cursor;
             for(int i=0,n=Count(g);i<n;i++)
             {
-                if((Input(g,i)-front).sqrMagnitude>9)continue;
+                if((Input(g,i)-front).sqrMagnitude>(SectionReach+SnapRadius)*(SectionReach+SnapRadius))continue;
                 var candidate=OutletSeat(g,index,i,cursor,turns,raised,out _,false);
                 if(candidate==null)continue;
                 float d=(Center(candidate)-Center(cursor)).sqrMagnitude;
@@ -151,7 +151,6 @@ namespace LostDrive
         {
             movingPlan=false;
             pickError=null;
-            if(pickBelt){pickBelt=false;return;}
             requestedBelt=-1;
             sellHere=Destination>=0;
             if(!sellHere)
@@ -162,11 +161,40 @@ namespace LostDrive
             RefreshPlan();
         }
 
+        void SetInletPicker(bool active)
+        {
+            movingPlan=spinning=false;
+            pickError=null;
+            pickBelt=active;
+        }
+
+        bool CanPickInlet(int target) => OutletTools ? Conveyor.CanMerge(g,outletIndex,target) :
+            SectionInlets && Conveyor.CanDock(g,editing,target);
+
         void ChooseInlet(int target)
         {
-            if(!Conveyor.CanMerge(g,outletIndex,target))
+            if(!CanPickInlet(target))
             {
-                pickError="Выбери секцию другой ветки";
+                pickError=OutletTools?"Выбери секцию другой ветки":"Нажми на номер секции";
+                return;
+            }
+            if(!OutletTools)
+            {
+                // Tapping a numbered intake is an explicit snap, even in free
+                // mode. Keep the previous draft if the new entrance is blocked.
+                if(!Conveyor.DockAtInlet(g,editing,target,planned,plannedRaised,out var at,out int heading))
+                {
+                    SetInletPicker(true);
+                    pickError="Нет места у входа. Попробуй соседнюю секцию";
+                    return;
+                }
+                SetInletPicker(false);
+                if(Adding)receiver=target;
+                reconnect=target==receiver ? -1 : target;
+                planned=at;
+                plannedTurns=heading;
+                anchored=true;
+                FocusPlan();
                 return;
             }
             var origin=OutletPoint;
@@ -182,8 +210,7 @@ namespace LostDrive
                 }
                 else {planned=seat;plannedTurns=turn;}
             }
-            pickBelt=movingPlan=false;
-            pickError=null;
+            SetInletPicker(false);
             requestedBelt=target;
             FocusPlan();
         }
@@ -199,11 +226,11 @@ namespace LostDrive
             if(!Paint)return;
             for(int i=0;i<Sections;i++)
             {
-                if(!Conveyor.CanMerge(g,outletIndex,i))continue;
+                if(!CanPickInlet(i))continue;
                 var xy=PortBadge(i);
                 if(xy.x<10||xy.x>W-10||xy.y<10||xy.y>H-10)continue;
                 var badge=Centred(xy.x,xy.y,38,31);
-                Box(badge,Mint,14);
+                Box(badge,i==Destination?Gold:Mint,14);
                 Center(badge,(i+1).ToString(),15,Ink);
             }
         }
@@ -215,11 +242,14 @@ namespace LostDrive
             float distance=22*22;
             for(int i=0;i<Sections;i++)
             {
+                if(!CanPickInlet(i))continue;
                 var xy=PortBadge(i);
                 float d=(xy-ui).sqrMagnitude;
-                if(d<distance&&Conveyor.CanMerge(g,outletIndex,i)){best=i;distance=d;}
+                if(d<distance){best=i;distance=d;}
             }
-            return best>=0?best:SectionUnderPointer(pixel,true);
+            // Outside the picker only the badge docks. Tapping the rest of
+            // a deck still selects it for moving or editing.
+            return best>=0 || !pickBelt ? best : SectionUnderPointer(pixel,true);
         }
     }
 }

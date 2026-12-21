@@ -113,7 +113,7 @@ namespace LostDrive
             if(locating)
             {
                 Center(Row(y,27),pickBelt?"Куда передавать груз?":BuyingLine?"Где поставить отдельную ленту?":"Выбери секцию или место",17,Mint);
-                Center(Row(y+28,24),pickBelt?"Нажми на секцию другой ленты":BuyingLine?"Нажми на свободное место возле кучи":"Нажми на ленту, чтобы начать ветку",compact?14:16,Cream,false);
+                Center(Row(y+28,24),pickBelt?(OutletTools?"Нажми на секцию другой ленты":"Выбери секцию"):BuyingLine?"Нажми на свободное место возле кучи":"Нажми на ленту, чтобы начать ветку",compact?14:16,Cream,false);
                 float back=BuyingLine||Restoring?width:(width-8)*.45f;
                 if(Button(Row(y+60,40,0,back),"Вернуться")){Show("place");return;}
                 if(!BuyingLine&&!Restoring&&Button(Row(y+60,40,back+8,width-back-8),"+ Линия  "+Cash(Conveyor.LinePrice(g)),null,true,true,compact?14:16))

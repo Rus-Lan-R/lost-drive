@@ -22,6 +22,9 @@ namespace LostDrive
         bool SnapEnabled => magnet && !Input.GetKey(KeyCode.LeftShift) && !Input.GetKey(KeyCode.RightShift);
         bool Restoring => Sections==0;
         int Destination => reconnect!=-1 ? reconnect : OutletTools ? OldOutlet : receiver;
+        bool SectionInlets => editing>0 && shape==null && !OutletTools && !confirmRemoval;
+        bool ShowInlets => pickBelt || SectionInlets &&
+            (Adding || !joined || breaksLine || invalid!=null || movingPlan && planDragged && !spinning);
         int planFinger;
         Vector2 planPress, grabOffset;
         float PlanHeight => 1f + (plannedRaised ? Conveyor.Lift : 0);
@@ -30,7 +33,7 @@ namespace LostDrive
         bool LocalOutlet => receiver == Conveyor.Local;
         bool BuyingLine => Adding && LocalOutlet;
         int PlanPrice => BuyingLine ? Conveyor.LinePrice(g) : Conveyor.NextPrice(g);
-        bool CanInstall => !pickBelt && !pickingSpan && invalid == null && (!ChangeOutlet || joined) &&
+        bool CanInstall => !pickBelt && !pickingSpan && invalid == null && (reconnect==-1 || joined) &&
             (!Adding || (joined && g.money >= PlanPrice));
 
         void StartPlacement(int index = -1, bool firstPurchase = false)
@@ -182,11 +185,8 @@ namespace LostDrive
             DockPlan(true);
         }
 
-        // Try a straight continuation first. At a corner, alternate left and
-        // right so a single tap can still present a buildable suggestion.
         void DockPlan(bool findAngle)
         {
-            reconnect=-1;
             if (shape!=null)
             {
                 // Align the entire current draft by its outlet. Preserve the bends.
@@ -207,25 +207,12 @@ namespace LostDrive
                 return;
             }
             if (LocalOutlet) { NearPlayerPlan(); return; }
-            anchored = true;
-            movingPlan = false;
-            int current = plannedTurns;
-            float best = float.PositiveInfinity;
-            var target = editing==0 ? bin :
-                Conveyor.End(Conveyor.Position(g,receiver), Conveyor.Turns(g,receiver), false);
-            for (int i = 0; i < (findAngle ? 8 : 1); ++i)
-            {
-                int offset = i % 2 == 0 ? -i/2 : (i+1)/2;
-                int turns = Conveyor.TurnBy(current,offset);
-                var at = Conveyor.Extend(g, turns, editing, receiver, plannedRaised);
-                if (i == 0) planned = at;
-                if (!Conveyor.Linked(g, editing, at, turns, receiver) || Conveyor.Problem(g, at, turns, editing, plannedRaised) != null) continue;
-                // Preserve both neighbours before shortening the transfer.
-                float gap = Pos.Dist(Conveyor.End(at, turns, true), target);
-                float score = gap + Abs(offset)*.6f + (Conveyor.BreaksFeeders(g,editing,at,turns) ? 10 : 0);
-                if (score < best) { planned = at; plannedTurns = turns; best = score; }
-                if (best <= Max(.88f,Abs(offset)*.6f) || (editing == 0 && best < 4)) break;
-            }
+            Conveyor.TryDock(g,editing,Destination,plannedTurns,plannedRaised,findAngle,out var at,out int heading);
+            if (at==null) return;
+            planned=at;
+            plannedTurns=heading;
+            anchored=true;
+            movingPlan=false;
             FocusPlan();
         }
 
@@ -281,8 +268,8 @@ namespace LostDrive
         {
             bool fine=Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift);
             int next=Conveyor.Heading(Conveyor.Degrees(plannedTurns)+step*(fine?1:45));
-            if (shape==null && SnapEnabled && !OutletTools && reconnect<0 && (anchored ||
-                (joined && receiver>=0 && !Conveyor.HasFeeder(g,editing))))
+            if (shape==null && !OutletTools && !fine && (anchored ||
+                (SnapEnabled && joined && Destination>=0 && !Conveyor.HasFeeder(g,editing))))
             {
                 plannedTurns=next;
                 DockPlan(false);
@@ -343,7 +330,7 @@ namespace LostDrive
             if (pickingSpan) { PickSpanEnd(); return; }
             if (!confirmRemoval && Input.GetKeyDown(KeyCode.M)) { movingPlan = false; Show(panel == "place" ? "locate" : "place"); return; }
             if (panel != "place") return;
-            if(pickBelt && Input.GetKeyDown(KeyCode.Delete)){pickBelt=false;return;}
+            if(pickBelt && Input.GetKeyDown(KeyCode.Delete)){SetInletPicker(false);return;}
             if (!Adding && !pickBelt && (Input.GetKeyDown(KeyCode.Delete)||Input.GetKeyDown(KeyCode.Backspace)))
             {
                 if(confirmRemoval)RemoveSelected();
@@ -359,7 +346,7 @@ namespace LostDrive
             if (!Adding && Input.GetKeyDown(KeyCode.Alpha2)) SetMode(EditMode.Line);
             if (!Adding && Input.GetKeyDown(KeyCode.Alpha3)) SetMode(EditMode.Snake);
             if (!Adding && Input.GetKeyDown(KeyCode.Z)) { SelectSection(editing); return; }
-            if (Input.GetKeyDown(KeyCode.F)){magnet=!magnet;RefreshPlan();}
+            if (Input.GetKeyDown(KeyCode.F)) ToggleSnap();
             if (!BuyingLine && Input.GetKeyDown(KeyCode.N)) { NewLine(); return; }
             if (!Adding && (Input.GetKeyDown(KeyCode.Equals) || Input.GetKeyDown(KeyCode.KeypadPlus)))
             {
@@ -404,6 +391,11 @@ namespace LostDrive
                     planFinger=finger;
                     planDragged=false;
                     return;
+                }
+                if (ShowInlets)
+                {
+                    int inlet=InletAt(pointer);
+                    if (inlet>=0) { ChooseInlet(inlet); return; }
                 }
                 int hit = LineMode ? LineHit(pointer) : SectionUnderPointer(pointer,true);
                 if (LineMode && hit<0) return;
@@ -452,7 +444,19 @@ namespace LostDrive
             var point = PlacementPan.Constrain(new Vector2(at.x,at.z));
             float grid=SnapEnabled ? 4 : 20;
             var target=new Pos(Round(point.x*grid)/grid,Round(point.y*grid)/grid);
-            int parent=receiver;
+            PlacePreview(target);
+        }
+
+        void ToggleSnap()
+        {
+            magnet=!magnet;
+            anchored=false;
+            if (SnapEnabled && SectionInlets) PlacePreview(planned);
+            else RefreshPlan();
+        }
+
+        void PlacePreview(Pos target)
+        {
             if(OutletTools)
             {
                 requestedBelt=-1;
@@ -464,13 +468,19 @@ namespace LostDrive
                 RefreshPlan();
                 return;
             }
+            var cursor=target;
+            int parent=Destination;
             if (SnapEnabled && shape==null)
-                target=Conveyor.SnapJoint(g,target,plannedTurns,editing,receiver,plannedRaised,out parent);
+                target=Conveyor.SnapJoint(g,cursor,plannedTurns,editing,parent,plannedRaised,out parent);
+            // Fine adjustments can leave the magnet's radius while the new
+            // inlet is still in reach. Keep the route until the ends separate.
+            if (target==cursor && reconnect>=0 && !Conveyor.OutletLinked(editing,target,plannedTurns,
+                Conveyor.Position(g,reconnect),Conveyor.Turns(g,reconnect))) parent=receiver;
             if (Adding) receiver=parent;
             int socket=parent==receiver?-1:parent;
+            anchored=target!=cursor;
             if (planned.x==target.x && planned.z==target.z && socket==reconnect) return;
             reconnect=socket;
-            anchored=false;
             planned=target;
             RefreshPlan();
         }
@@ -500,8 +510,8 @@ namespace LostDrive
             int arm=g.ArmAt(Adding?receiver:editing);
             if(!Restoring && (arm>=0 || (armTools && !fork)))
                 ArmRadius(Conveyor.End(planned,plannedTurns,false),g.ArmReach,Gold);
-            if(pickBelt)MarkInlets();
-            else
+            if(ShowInlets)MarkInlets();
+            if(!pickBelt)
             {
                 if(!pickingSpan)DrawGrip();
                 if(LineMode)MarkLine();
@@ -521,13 +531,13 @@ namespace LostDrive
                 Center(new Rect(x,149,w,28),"Лента в запасе",17,Mint);
                 Center(new Rect(x,174,w,23),"Поставь у приёмки бесплатно",15,Cream,false);
             }
-            else if (Adding) ArmControls(x,w,narrow);
             else if(pickBelt)
             {
                 Card(new Rect(x,146,w,59),Panel,14);
                 Center(new Rect(x,147,w,27),"Куда направить груз?",16,Mint);
                 Center(new Rect(x,173,w,24),"Входы лент отмечены номерами",15,Cream,false);
             }
+            else if (Adding) ArmControls(x,w,narrow);
             else EditorTools(x,w,narrow);
             if (panel!="place") return;
             Card(new Rect(x, 12, w, 126), Panel, 16);
@@ -536,7 +546,20 @@ namespace LostDrive
                 "Секция "+(editing+1)+" / "+Sections;
             Text(new Rect(x+54, 16, w-(narrow?230:303), 30),title,narrow?15:19,Cream,true);
             string path=Destination==Conveyor.Local?"Продажа здесь":Destination<0?"В приёмку":"К секции №"+(Destination+1);
-            Text(new Rect(x+54,44,w-(narrow?230:303),27),path,FitTitle(path,w-(narrow?230:303),narrow?14:16),Mint);
+            var route=new Rect(x+54,44,w-(narrow?230:303),29);
+            bool ready = joined && !breaksLine && (Destination<0 || (shape!=null&&!OutletTools) || Conveyor.Connected(g,Destination));
+            Color routeColor=ready && invalid==null ? Mint : Gold;
+            if (SectionInlets)
+            {
+                route.width=Min(route.width,168);
+                Box(route,pickBelt?Green:Tile,8);
+                Center(new Rect(route.xMax-24,route.y,24,route.height),">",16,routeColor);
+                if (Hit(new Rect(route.x,route.y-6,route.width,41)))
+                { SetInletPicker(!pickBelt); sounds.Play("click"); return; }
+                route.xMin+=8;
+                route.xMax-=24;
+            }
+            Text(route,path,FitTitle(path,route.width,narrow?14:16),routeColor);
             bool keys = !mobile && !narrow;
             float bw = keys ? 70 : 48, mid = narrow ? 70 : 82;
             var right = new Rect(x+w-10-bw, 23, bw, 46);
@@ -547,17 +570,19 @@ namespace LostDrive
             Box(snap,Ink,8);
             Center(new Rect(snap.x,23,snap.width,20),SnapEnabled?"Привязка":"Свободно",narrow?12:13,SnapEnabled?Mint:Faint,false);
             Center(new Rect(snap.x,42,snap.width,26),Conveyor.Degrees(plannedTurns)+"°",17,Cream);
-            if(Hit(snap)){magnet=!magnet; sounds.Play("click");RefreshPlan();return;}
+            if(Hit(snap)){ToggleSnap();sounds.Play("click");return;}
 
             float nav=narrow?36:45, gap=narrow?5:7;
             if(Button(new Rect(x+10,81,nav,44),"<",null,false,editing>0,20)){SelectSection(editing-1,keepDraft:true);return;}
             if(Button(new Rect(x+10+nav+gap,81,nav,44),">",null,false,editing<Sections-1,20)){SelectSection(editing+1,keepDraft:true);return;}
             float bx=x+10+2*(nav+gap),room=w-20-2*nav-4*gap;
             float dock=room*.31f, choice=(room-dock)*.5f;
-            string dockText=!OutletTools?"Стыковка":pickBelt?"Назад":Destination>=0?"Продавать":"На ленту";
+            string dockText=pickBelt?"Назад":!OutletTools?"Стыковка":Destination>=0?"Продавать":"На ленту";
             if(Button(new Rect(bx,81,dock,44),dockText,null,pickBelt,true,FitTitle(dockText,dock-4,narrow?13:16)))
             {
-                if(OutletTools)ToggleOutlet();else DockPlan(true);
+                if(pickBelt)SetInletPicker(false);
+                else if(OutletTools)ToggleOutlet();
+                else DockPlan(true);
                 return;
             }
             var add=new Rect(bx+dock+gap,81,choice,44);
@@ -580,9 +605,9 @@ namespace LostDrive
 
             float y = H-131;
             Card(new Rect(x, y, w, 118), Panel, 16);
-            bool ready = joined && !breaksLine && (Destination<0 || (shape!=null&&!OutletTools) || Conveyor.Connected(g,Destination));
             bool shortOnCash = Adding && g.money < price;
-            string status = pickBelt ? pickError??"Выбери вход другой ленты" : shortOnCash ? "Не хватает "+Cash(price-g.money) : invalid ??
+            string status = pickBelt ? pickError??(OutletTools?"Выбери вход другой ленты":"Нажми на номер секции") :
+                shortOnCash ? "Не хватает "+Cash(price-g.money) : invalid ??
                 (splitAt>=0 ? (splitAt==0?"Выход не достаёт до приёмки":"Разрыв у секции №"+(splitAt+1)) :
                 !joined ? (Destination==-1 ? "Выход не достаёт до приёмки" : "Нет стыка с секцией №"+(Destination+1)) :
                 breaksLine ? "Одна из веток отсоединится" : !ready ? "Разрыв дальше по линии" :
@@ -600,6 +625,7 @@ namespace LostDrive
                 movingPlan && spinning ? "Отпусти, чтобы зафиксировать угол" :
                 movingPlan && planDragged ? "Тяни к краю для прокрутки" :
                 shortOnCash ? "Уже купленные секции сохранены" :
+                SectionInlets && (invalid!=null || !joined || breaksLine) && !Repairable ? "Нажми «Стыковка» или выбери номер входа" :
                 invalid!=null ? "Поверни ленту или выбери другое место" :
                 stepAside ? "При установке персонаж отойдёт в сторону" :
                 ChangeOutlet && Destination>=0 && ready ? "Оплата после доставки в приёмку" :
