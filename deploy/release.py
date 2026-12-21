@@ -84,6 +84,11 @@ def prepare(read, target, revision=None):
         payload = read('public/' + name)
         require(payload, 'Empty public file: ' + name)
         (target / name).write_bytes(payload)
+        # The VPS uses this same publisher for commits predating the video.
+        if name == 'onepager.html' and b'gameplay.mp4' in payload:
+            movie = read('public/gameplay.mp4')
+            require(movie[4:8] == b'ftyp', 'Invalid gameplay MP4')
+            (target / 'gameplay.mp4').write_bytes(movie)
     if revision is not None:
         (target / 'version.json').write_text(json.dumps({'commit': revision}) + '\n')
     print('Player ready:', manifest['files']['Web.wasm'][:16], flush=True)

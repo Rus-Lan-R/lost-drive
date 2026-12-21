@@ -73,8 +73,67 @@
       .story p { font-size: 1.055rem }
       b, .story em { color: var(--accent); font-weight: 800; font-style: normal }
       .photo { display: block; position: relative }
-      .photo:focus-visible { outline-offset: -4px }
+      .full-size { position: absolute; inset: 0 }
+      .full-size:focus-visible { outline-offset: -4px }
       .photo img { display: block; width: 100%; height: auto }
+      .reel, .reel-copy, .watch, .short { display: none }
+      @media screen {
+        .has-reel .photo, .has-reel .flow, .has-reel .photo-copy { display: none }
+        .has-reel .reel-copy { display: block }
+        .has-reel .reel { display: flex; flex-direction: column; background: var(--ink); color: var(--paper) }
+        .reel:fullscreen { justify-content: center; background: #081b1e }
+        .screen { display: grid; place-items: center; position: relative; min-height: 0 }
+        video { width: 100%; height: auto; aspect-ratio: 2.25; object-fit: cover; cursor: pointer }
+        .reel:fullscreen video { object-fit: contain; max-height: calc(100dvh - 88px) }
+        .screen::after {
+          content: ''; position: absolute; pointer-events: none;
+          width: 3.6rem; aspect-ratio: 1; border-radius: 50%; background: var(--gold);
+          box-shadow: 0 3px #b26c22, 0 4px 22px #102b2e55;
+        }
+        .screen::before {
+          content: ''; z-index: 1; position: absolute; pointer-events: none;
+          border-block: .74rem solid transparent; border-left: 1.16rem solid var(--ink); margin-left: .25rem;
+        }
+        .running .screen::before, .running .screen::after { display: none }
+        .controls {
+          display: flex; align-items: center; gap: 1rem;
+          padding: .6rem var(--inset) 0; background: var(--ink);
+        }
+        .controls button {
+          display: flex; align-items: center; justify-content: center;
+          cursor: pointer; color: inherit; background: #244448; border: 0;
+          border-radius: .55rem; width: 44px; height: 44px; padding: 0; flex: none;
+          font: inherit; font-weight: 700; touch-action: manipulation;
+        }
+        .controls button:focus-visible { outline: 3px solid var(--mint); outline-offset: 2px }
+        .controls .toggle { color: var(--ink); background: var(--gold) }
+        .controls button:hover { filter: brightness(1.16) }
+        .controls svg { width: 22px; fill: currentColor }
+        .running .start, .reel:not(.running) .stop, .controls [hidden] { display: none }
+        .controls button:disabled { opacity: .45; cursor: default }
+        .controls .clip {
+          position: relative; background: none; border-radius: 0; flex: 1;
+          height: 54px; padding-bottom: .35rem; gap: .65rem; color: #c7dcd6;
+        }
+        .clip .icon { width: 2.1rem }
+        .clip[aria-current] { color: var(--gold) }
+        .clip::before, .clip::after {
+          content: ''; position: absolute; inset: auto 0 0; height: 4px;
+          border-radius: 2px; background: #426268;
+        }
+        .clip::after { background: var(--gold); transform: scaleX(var(--progress, 0)); transform-origin: left }
+        .clip[aria-current]::before { background: #806838 }
+        .clip:hover { color: var(--paper) }
+      }
+      @media screen and (max-width: 800px) {
+        .long { display: none }
+      }
+      @media screen and (max-width: 720px) {
+        .controls { padding: .4rem 2% 0; gap: 1.4vw }
+        .controls .clip { flex-direction: column; gap: .15rem; font-size: clamp(.75rem, 3.3vw, .91rem); height: 65px }
+        .clip .icon { width: 1.8rem }
+        .screen::after { width: 3rem }
+      }
       figcaption { padding: .83rem var(--inset) 1.1rem }
       .flow { justify-content: space-between; gap: .8rem; margin-bottom: .6rem; font-weight: 800; font-size: 1.23rem }
       .flow span { gap: .4rem; white-space: nowrap }
@@ -147,6 +206,8 @@
         footer a { padding: .5rem }
       }
       @media screen and (max-width: 370px) {
+        .wide { display: none }
+        .short { display: inline }
         .flow { font-size: .8rem; gap: .15rem }
         .flow > i { flex-basis: .5rem; background: #70908a }
         .equipment li { column-gap: .7rem }
@@ -167,13 +228,19 @@
         header { padding-block: 2.3mm; border-bottom-width: 3px }
         #disk { width: 5.8rem }
         h1 svg { width: 16rem }
-        .pdf { display: none }
+        .pdf, .full-size { display: none }
         .play { min-height: 0 }
         .story, .growth, .search, .release { padding-block: 3.85mm }
         .story h2 { font-size: 1.97rem }
         .story p { font-size: 1rem }
         figure { display: grid; grid-template-columns: 70% 30%; min-height: 62mm; background: var(--ink) }
         .photo img { height: 100%; object-fit: cover; object-position: 20% center; position: absolute; inset: 0 }
+        .watch {
+          display: flex; align-items: center; gap: .6em; position: absolute; left: 3mm; bottom: 3mm;
+          padding: .48em .86em; border-radius: .45em; background: var(--ink); color: var(--paper);
+          font-size: .9rem; font-weight: 800; text-decoration: none;
+        }
+        .watch::before { content: ''; border-block: .38em solid transparent; border-left: .6em solid var(--gold) }
         figcaption { align-self: center; padding: .68rem 1.1rem }
         .flow { display: grid; gap: .18rem }
         .flow > i { display: none }
@@ -281,17 +348,41 @@
         </p>
       </section>
 
-      <figure>
-        <a class="photo" href="https://lost-drive.warnify.org/yard.png" target="_blank" rel="noopener" aria-label="Открыть кадр из игры в полном размере">
+      <figure id="gameplay">
+        <div class="reel" role="group" aria-label="Три сцены из игры">
+          <div class="screen">
+            <video muted playsinline loop preload="none" poster="yard.png" width="1152" height="512"
+              aria-label="Мешки едут по трём веткам в приёмку. Игрок копает, заполняет тележку и сдаёт лом. Роборуки забирают хлам из кучи и кладут на ленту."></video>
+          </div>
+          <div class="controls">
+            <button class="toggle" aria-label="Смотреть запись игры">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path class="start" d="M6 3v18l15-9z"/><path class="stop" d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg>
+            </button>
+            <button class="clip" data-start="0" aria-current="true"><i class="icon conveyor" aria-hidden="true"></i><span class="wide">Конвейеры</span><span class="short">Ленты</span></button>
+            <button class="clip" data-start="6"><i class="icon shovel" aria-hidden="true"></i><span>Сбор<span class="long"> и продажа</span></span></button>
+            <button class="clip" data-start="12"><i class="icon arm" aria-hidden="true"></i><span>Роборуки</span></button>
+            <button class="expand" aria-label="На весь экран">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" style="fill:none;stroke:currentColor;stroke-linecap:round;stroke-width:2.5"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="photo">
           <img width="1760" height="734" src="yard.png" alt="Три роборуки справа грузят лом на отдельные ветки. В двух узлах ленты сходятся и везут грузы в приёмку слева." />
-        </a>
+          <a class="full-size" href="https://lost-drive.warnify.org/yard.png" target="_blank" rel="noopener" aria-label="Открыть кадр из игры в полном размере"></a>
+          <a class="watch" href="https://lost-drive.warnify.org/onepager.html#gameplay">Смотреть геймплей · 18 с</a>
+        </div>
         <figcaption>
           <div class="flow">
             <span><i class="icon arm" aria-hidden="true"></i><b>3</b> роборуки</span><i></i>
             <span><i class="icon conveyor" aria-hidden="true"></i><b>11</b> секций</span><i></i>
             <span><i class="icon sorter" aria-hidden="true"></i><b>1</b> приёмка</span>
           </div>
-          <p>
+          <p class="reel-copy">
+            <strong>3 роборуки, 11 секций и одна приёмка.</strong> Сначала ты сам возишь лом в тележке.
+            На выручку строишь первую ветку, потом подключаешь ещё две.
+            Роборуки грузят лом, а ты ищешь диск. Сеть зарабатывает даже ночью, пока ты спишь.
+          </p>
+          <p class="photo-copy">
             <strong>Пусть свалка оплачивает поиски.</strong> Протяни ленту от кучи до приёмки.
             На выручку добавляй ветки и ставь роборуки. Они грузят лом, а ТЭС сжигает остатки после переработки и заряжает роботов. Ты спишь, а сеть зарабатывает.
           </p>
@@ -373,5 +464,101 @@
         <a href="https://lost-drive.warnify.org/">lost-drive.warnify.org <span aria-hidden="true">↗</span></a>
       </footer>
     </main>
+    <script>
+      (() => {
+        const figure = document.querySelector('#gameplay')
+        const reel = figure.querySelector('.reel')
+        const video = reel.querySelector('video')
+        if (!video.canPlayType('video/mp4')) return
+        const toggle = reel.querySelector('.toggle')
+        const expand = reel.querySelector('.expand')
+        const clips = Array.from(reel.querySelectorAll('.clip'))
+        const starts = clips.map(button => Number(button.dataset.start))
+        const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+        let wantsPlay = !reduce.matches && !navigator.connection?.saveData
+        let visible = true
+
+        function syncPlayback() {
+          if (!wantsPlay || !visible || document.hidden) {
+            video.pause()
+            return
+          }
+          video.play().catch(error => {
+            // Autoplay can be disabled even for a silent clip.
+            if (error.name === 'NotAllowedError') wantsPlay = false
+          })
+        }
+        function updateToggle() {
+          reel.classList.toggle('running', !video.paused)
+          toggle.ariaLabel = video.paused ? 'Смотреть запись игры' : 'Приостановить запись'
+        }
+        function togglePlayback() {
+          wantsPlay = video.paused
+          syncPlayback()
+        }
+        function updateClips() {
+          if (!video.duration) return
+          clips.forEach((button, index) => {
+            const start = starts[index]
+            const end = starts[index + 1] ?? video.duration
+            const fraction = (video.currentTime - start) / (end - start)
+            if (fraction >= 0 && fraction < 1) button.setAttribute('aria-current', 'true')
+            else button.removeAttribute('aria-current')
+            button.style.setProperty('--progress', Math.min(1, Math.max(0, fraction)))
+          })
+        }
+        clips.forEach((button, index) => button.addEventListener('click', () => {
+          video.currentTime = starts[index]
+          wantsPlay = true
+          syncPlayback()
+        }))
+        toggle.addEventListener('click', togglePlayback)
+        video.addEventListener('click', togglePlayback)
+        video.addEventListener('play', updateToggle)
+        video.addEventListener('pause', updateToggle)
+        video.addEventListener('timeupdate', updateClips)
+        video.addEventListener('seeked', updateClips)
+        const nativeFullscreen = !document.fullscreenEnabled && video.webkitEnterFullscreen
+        expand.hidden = !document.fullscreenEnabled && !nativeFullscreen
+        if (nativeFullscreen) {
+          expand.disabled = true
+          video.addEventListener('loadedmetadata', () => { expand.disabled = false })
+        }
+        expand.addEventListener('click', async () => {
+          try {
+            if (nativeFullscreen) video.webkitEnterFullscreen()
+            else if (document.fullscreenElement) await document.exitFullscreen()
+            else await reel.requestFullscreen()
+          } catch {
+            // Embedded webviews can block fullscreen while allowing inline video.
+            expand.hidden = true
+          }
+        })
+        document.addEventListener('fullscreenchange', () => {
+          expand.ariaLabel = document.fullscreenElement ? 'Выйти из полноэкранного режима' : 'На весь экран'
+        })
+        video.addEventListener('error', () => {
+          wantsPlay = false
+          if (document.fullscreenElement === reel) document.exitFullscreen()
+          figure.classList.remove('has-reel')
+        })
+        reduce.addEventListener('change', () => {
+          if (reduce.matches) {
+            wantsPlay = false
+            syncPlayback()
+          }
+        })
+        document.addEventListener('visibilitychange', syncPlayback)
+        video.muted = true
+        video.src = 'gameplay.mp4'
+        figure.classList.add('has-reel')
+        if ('IntersectionObserver' in window) {
+          new IntersectionObserver(([entry]) => {
+            visible = entry.isIntersecting
+            syncPlayback()
+          }).observe(reel)
+        } else syncPlayback()
+      })()
+    </script>
   </body>
 </html>
