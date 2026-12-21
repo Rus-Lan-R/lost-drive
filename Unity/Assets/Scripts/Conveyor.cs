@@ -308,13 +308,7 @@ namespace LostDrive
             if (belt.Overlaps(g.Saucer, Game.SaucerRadius)) return "Здесь лежит летающая тарелка";
             if (belt.Occupied()) return "Здесь постройка или место под неё";
             var trip=g.s.foodTrip;
-            if(trip.Waiting&&belt.Overlaps(trip.parcel,.68f))return "Сначала забери пакет";
-            if(trip.riding)
-                for(float d=0;d<trip.stop+.3f;d+=.35f)
-                {
-                    var q=CourierRoute.At(d);
-                    if(belt.Overlaps(new Pos(q.x,q.y),.83f))return "Сейчас здесь едет курьер";
-                }
+            if(trip.riding&&belt.Overlaps(trip.bike,.83f))return "Сейчас здесь едет курьер";
             foreach (var pad in pads)
                 if (belt.Overlaps(pad, 3.5f)) return "Оставь место для разгрузки";
             if (!belt.Level(g.ground)) return "Выровняй площадку лопатой";

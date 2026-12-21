@@ -38,7 +38,7 @@ namespace LostDrive
         static int Orders(Game g)
         {
             var t=g.s.foodTrip;
-            return t.number-(t.arrived&&!t.Waiting?0:1);
+            return t.number-(t.arrived?0:1);
         }
 
         public const int PerGroup=4;

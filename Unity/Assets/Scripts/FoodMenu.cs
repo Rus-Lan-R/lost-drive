@@ -8,15 +8,6 @@ namespace LostDrive
     {
         Basket basket;
         bool WideFood=>mobile&&Screen.width>Screen.height&&panel=="food";
-        bool ParcelNearby=>g.AtParcel;
-        void CollectFood()
-        {
-            if(!g.TakeParcel())return;
-            if(s.hasWaypoint&&s.waypoint!=null&&Pos.Dist(s.waypoint,s.foodTrip.parcel)<.1f)s.hasWaypoint=false;
-            Show("");
-            Save();
-        }
-
         bool QuantityButton(Rect r,bool add,bool enabled)
         {
             bool clicked=Button(r,enabled:enabled);
@@ -91,8 +82,7 @@ namespace LostDrive
                     Center(Row(controlY,controlHeight,minusX+button,countWidth),n.ToString(),18,n>0?Gold:Faint);
                     if(QuantityButton(Row(controlY,controlHeight,minusX+button+countWidth,button),true,basket.Count<6))basket.Change(i,1);
                 }
-                else if(trip.contents.Units(i)>0) Center(Row(controlY,controlHeight,minusX,2*button+countWidth),trip.Waiting?"В пакете ×"+trip.contents.Units(i):
-                    trip.arrived?"":"В пути ×"+trip.contents.Units(i),14,Mint);
+                else if(trip.contents.Units(i)>0) Center(Row(controlY,controlHeight,minusX,2*button+countWidth),"В пути ×"+trip.contents.Units(i),14,Mint);
             }
 
             string bonus=g.Warm?"Тепло ещё "+CeilToInt(s.warmUntil-s.time)+" с · расход сил −30%":WideFood?"После лапши расход сил на 30% ниже в течение минуты":"Лапша снижает расход сил на 30% на минуту";
@@ -103,7 +93,7 @@ namespace LostDrive
             if(canBuy)
             {
                 int total=basket.Cost+(local?0:Game.BikeFee);
-                string note=local?"Самовывоз · до 6 порций":"К базе за "+CeilToInt(CourierRoute.Outbound)+" с · до 6 порций";
+                string note=local?"Самовывоз · до 6 порций":"К тебе за "+CeilToInt(CourierRoute.Outbound)+" с · до 6 порций";
                 Center(summary,note,15,Faint,false);
                 string label=basket.Count==0?"Выбери продукты":total>g.money?"Не хватает "+Cash(total-g.money):
                     (local?"Купить":"Заказать")+"  ×"+basket.Count+"     "+Cash(total);
@@ -121,14 +111,13 @@ namespace LostDrive
             }
             else
             {
-                Center(summary,trip.Waiting?"Еда ждёт у северной дороги":trip.arrived?"До возвращения курьера "+trip.Seconds+" с":
+                Center(summary,trip.arrived?"До возвращения курьера "+trip.Seconds+" с":
                     "Курьер "+trip.Name+" · в пути ещё "+trip.Seconds+" с",15,Cream,false);
-                string action=trip.Waiting?ParcelNearby?"Забрать заказ":"К пакету · "+CeilToInt(Pos.Dist(p,trip.parcel))+" м":
-                    trip.arrived?"Вернуться в игру":"Смотреть доставку";
-                if(Button(pay,action,trip.Waiting?"parcel":"bike",true))
+                string action=trip.arrived?"Вернуться в игру":"Смотреть доставку";
+                if(Button(pay,action,"bike",true))
                 {
-                    if(trip.Waiting){if(ParcelNearby)CollectFood();else Mark(trip.parcel);}
-                    else {Show("");if(!trip.arrived)view.WatchCourier();}
+                    Show("");
+                    if(!trip.arrived)view.WatchCourier();
                     return;
                 }
             }
@@ -140,20 +129,15 @@ namespace LostDrive
         bool FoodStatus()
         {
             var t=s.foodTrip;
-            if(pocketOpen||view.follow||(!view.WatchingBike&&!t.Waiting&&(!t.riding||t.arrived)))return false;
-            if(!view.WatchingBike)
-            {
-                if(Time.unscaledTime<noticeUntil||ParcelNearby)return false;
-                if(t.Waiting&&s.hasWaypoint&&s.waypoint!=null&&Pos.Dist(s.waypoint,t.parcel)<.1f)return false;
-            }
-            string label=view.WatchingBike?t.arrived?t.Waiting?"Пакет у дороги":"Приятного аппетита!":"Курьер "+t.Name+"  ·  "+t.Seconds+" с":
-                t.Waiting?"Пакет  ·  "+CeilToInt(Pos.Dist(p,t.parcel))+" м":"Курьер  ·  "+t.Seconds+" с";
+            if(pocketOpen||view.follow||(!view.WatchingBike&&(!t.riding||t.arrived||Time.unscaledTime<noticeUntil)))return false;
+            string label=view.WatchingBike?t.arrived?"Приятного аппетита!":"Курьер "+t.Name+"  ·  "+t.Seconds+" с":
+                "Курьер  ·  "+t.Seconds+" с";
             float w=view.WatchingBike?compact?297:328:170;
             float y=view.WatchingBike?7:Slim?(compact?101:53):86;
             var r=new Rect((W-w)/2,y,w,44);
             var tile=Inset(r,3);
             Card(tile,Panel,12);
-            Icon(t.Waiting&&!view.WatchingBike?"parcel":"bike",r.x+10,r.y+9,26);
+            Icon("bike",r.x+10,r.y+9,26);
             Center(new Rect(r.x+39,r.y,w-(view.WatchingBike?138:47),44),label,compact?13:14,Cream);
             if(view.WatchingBike)
             {
@@ -170,7 +154,6 @@ namespace LostDrive
             if(Hit(r))
             {
                 if(view.WatchingBike)view.watchBike=false;
-                else if(t.Waiting){if(ParcelNearby)CollectFood();else Mark(t.parcel);}
                 else view.WatchCourier();
             }
             return true;

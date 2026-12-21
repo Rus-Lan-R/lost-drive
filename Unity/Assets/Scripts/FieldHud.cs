@@ -128,7 +128,7 @@ namespace LostDrive
                 Box(cap,Ink,7);Center(cap,"E",15,Cream);
                 r.xMin+=35;
             }
-            string caption=ParcelNearby||g.AtGrocer?"":CanUnload?Cash(SaleValue):ShowItem?sizes[nearby.kind].name:"";
+            string caption=g.AtGrocer?"":CanUnload?Cash(SaleValue):ShowItem?sizes[nearby.kind].name:"";
             if(caption=="")Center(r,action,action.Length>14?13:15,Ink);
             else
             {

@@ -57,7 +57,7 @@ namespace LostDrive {
  public PowerStore power=new PowerStore();
  public CoinBook coins=new CoinBook();
  public AwardBook awards=new AwardBook();
- public bool grocerReady,expandedYard;
+ public bool roadsideGrocer,expandedYard;
  public float warmUntil;
  public FoodTrip foodTrip=new FoodTrip();
  public Pos lamp=new Pos();

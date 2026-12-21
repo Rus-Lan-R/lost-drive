@@ -54,7 +54,7 @@ namespace LostDrive
         int Fee(int i)=>Economy.DeliveryFee(s,i);
         int SaleValue=>g.value+g.PiecePrice(g.held);
         bool CanUnload=>HasCargo&&g.LoadingSection>=0;
-        bool ShowItem=>!g.AtGrocer&&!ParcelNearby&&nearby!=null&&!g.AtBed&&!CanUnload&&!AtComputer&&!(AtBin&&HasCargo)&&!AtTruck&&g.held==null;
+        bool ShowItem=>!g.AtGrocer&&nearby!=null&&!g.AtBed&&!CanUnload&&!AtComputer&&!(AtBin&&HasCargo)&&!AtTruck&&g.held==null;
         bool HasBelt=>g.Has("conveyor");
 #if UNITY_WEBGL && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")]
@@ -292,7 +292,6 @@ namespace LostDrive
         }
         string Interaction()
         {
-            if(ParcelNearby)return "Забрать пакет";
             if(g.AtGrocer)return "Купить еду";
             if(CanUnload) return "На ленту";
             if(AtBin&&HasCargo) return "Сдать за "+Cash(SaleValue);
@@ -312,7 +311,6 @@ namespace LostDrive
         void Interact()
         {
             if(view.WatchingBike){view.watchBike=false;return;}
-            if(ParcelNearby){CollectFood();return;}
             if(g.AtGrocer){Show("food");return;}
             if(CanUnload){g.LoadBelt();return;}
             if(AtBin&&HasCargo){g.Sell();return;}

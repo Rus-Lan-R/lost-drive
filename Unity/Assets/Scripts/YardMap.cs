@@ -85,7 +85,7 @@ namespace LostDrive
                     float x = Left + i / (float)PixelsPerMetre;
                     float h = game.ground.Get(x, z);
                     int level = h < .03f ? 0 : Mathf.Min(Levels.Length - 1, 1 + (int)h);
-                    Color32 color = level == 0 && Mathf.Abs(x - road) < (z > 0 ? 3f : 1.85f)
+                    Color32 color = level == 0 && (Mathf.Abs(x - road) < (z > 0 ? 3f : 1.85f) || Ground.ShopLane(x,z)<=0)
                         ? Rgb(0xf2d8a1) : Levels[level];
                     float slope = h > 0 ? game.ground.Get(x - .33f, z - .33f) - h : 0;
                     noise = unchecked(noise * 1664525u + 1013904223u);
@@ -219,8 +219,20 @@ namespace LostDrive
             if (game.s.hasWaypoint && game.s.waypoint != null)
             {
                 Vector2 goal = Point(game.s.waypoint);
-                int steps = Mathf.CeilToInt((player - goal).magnitude / (2 * scale));
-                for (int i = 1; i < steps; i++) Dot(Vector2.Lerp(player, goal, i / (float)steps), 1.5f, Ink);
+                Vector2 from = player;
+                void Trail(Vector2 to)
+                {
+                    int steps = Mathf.CeilToInt((from - to).magnitude / (2 * scale));
+                    for (int i = 1; i < steps; i++) Dot(Vector2.Lerp(from, to, i / (float)steps), 1.5f, Ink);
+                    from = to;
+                }
+                if (Pos.Dist(game.s.waypoint,Game.Counter)<.01f)
+                {
+                    var next=game.ShopDirection;
+                    if (next==YardObstacles.Entrance) Trail(Point(next));
+                    if (next!=Game.Counter) Trail(Point(Game.ShopTurn));
+                }
+                Trail(goal);
                 occupied.Add(Box(goal, 2*r, 2*r));
                 Dot(goal, r, Ink); Dot(goal, r - 1.5f, Cream); Dot(goal, r - 3, Red);
             }
@@ -236,16 +248,8 @@ namespace LostDrive
             var t = game.s.foodTrip;
             if (t.riding)
             {
-                var xy=CourierRoute.Pose(t,out _,out _,out _,out _);
-                var bike=Point(new Pos(xy.x,xy.y));
+                var bike=Point(t.bike);
                 Dot(bike,r+2,Ink); Dot(bike,r,Running);
-            }
-            if(t.Waiting)
-            {
-                var parcel=Point(t.parcel);
-                occupied.Add(Box(parcel, 2*r, 2*r));
-                Dot(parcel,r+1,Ink); Dot(parcel,r,PlayerGold);
-                if((parcel-mouse).sqrMagnitude<r*r)hit=t.parcel;
             }
             var vehicle = TruckRoute.Sample(game);
             if (vehicle.visible)
@@ -615,10 +619,10 @@ namespace LostDrive
             Dot(north, scale * 5, Ink);
             Letter(Box(north - Vector2.up * (2 * scale), 28, 24), "С", Cream);
             if (paint) GUI.DrawTexture(Box(north + Vector2.up * (1.6f * scale), 4 * scale, 4 * scale), Arrow());
-            Label("10 м", Local(48, 306), Ink, Cream);
-            Line(Local(28, 322), Local(68, 322), 3, Ink);
-            Line(Local(28, 318), Local(28, 325), 2, Ink);
-            Line(Local(68, 318), Local(68, 325), 2, Ink);
+            Label("10 м", Local(363, 63), Ink, Cream);
+            Line(Local(343, 79), Local(383, 79), 3, Ink);
+            Line(Local(343, 75), Local(343, 82), 2, Ink);
+            Line(Local(383, 75), Local(383, 82), 2, Ink);
             Conveyors(preview, previewTurns, valid, index, parent, raised, group, reconnect, outletIndex);
             if (site != null)
             {
@@ -646,16 +650,17 @@ namespace LostDrive
             bool south = area != null && area.x > 10 && area.z > 8;
             if (area != null) Label(hint, Local(area.x < 0 ? 270 : 82, 26), Clue, Ink, area);
             float hub = west ? 53 : 106;
-            Callout(Game.Counter,"Продукты",area!=null&&area.x>0&&area.z<0?128:283,112,Teal);
+            // Leave the shop pin visible when the waypoint and rider are on it.
+            Callout(Game.Counter,"Продукты",96,312,Teal);
             Callout(Game.Bed, "Кровать", hub, 154, Ink);
             Callout(pc, west ? "База" : "Компьютер", hub, 182, Ink);
             Callout(bin, "Приёмка", hub, 210, Ink);
             Callout(gate, "Ворота", hub, 238, Ink);
             Callout(pads[0], padNames[0], south ? 234 : 300, south ? 243 : 259, Teal);
             Callout(pads[1], padNames[1], 78, 272, Teal);
-            Callout(pads[2], padNames[2], south ? 152 : 314, south ? 316 : 300, game.Has("lot") ? Teal : Closed);
+            Callout(pads[2], padNames[2], south ? 178 : 314, south ? 316 : 300, game.Has("lot") ? Teal : Closed);
             if(game.Has("charger")||game.Has("fuelStation"))
-                Callout(Game.PowerYard,"Энергия",south?259:112,309,Teal);
+                Callout(Game.PowerYard,"Энергия",south?259:219,309,Teal);
             SaucerPin();
             Markers();
             var signal = game.RadarSignal;

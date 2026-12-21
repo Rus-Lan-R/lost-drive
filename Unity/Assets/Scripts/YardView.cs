@@ -435,7 +435,7 @@ namespace LostDrive
             if(day>=1)return;
             lampCount=0;
             AddLamp(Game.Grocer,5.5f,1.32f);
-            if(g.s.foodTrip.riding)AddLamp(bikePosition,2.65f,1.07f);
+            if(g.s.foodTrip.riding)AddLamp(g.s.foodTrip.bike,2.65f,1.07f);
             if(g.Has("home")) AddLamp(spots["home"],Game.PorchRange,.86f);
             if(g.Has("house")) AddLamp(spots["house"],Game.PorchRange,.92f);
             if(g.Has("flood")) AddLamp(bin,g.FloodRange,1.21f);
@@ -519,7 +519,8 @@ namespace LostDrive
             else if(WatchingBike)
             {
                 float w=1-Ease((s.foodTrip.elapsed-CourierRoute.Outbound-1.5f)/1.05f);
-                dest=Vector3.Lerp(dest,bikePosition.At(.83f)+flat*(.35f+intro*1.32f),w);
+                var bike=s.foodTrip.bike;
+                dest=Vector3.Lerp(dest,bike.At(g.ground.Get(bike.x,bike.z)+.83f)+flat*(.35f+intro*1.32f),w);
             }
             else if(follow&&s.hasTrip)
                 dest=Vector3.Lerp(dest,truck.position+truck.forward*1.5f,1-Ease((s.trip.elapsed-TruckRoute.DropTime(s.trip.pad)-1.1f)/1.5f));

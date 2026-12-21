@@ -95,8 +95,6 @@ namespace LostDrive
             Check(g.Earned("line") && g.AwardCount == 15 && g.CupTier == 3, "connected chain or early platinum");
             g.s.extensions[1].x += 12;
             Check(g.BuyFood(new Basket { apples = 1 }, true), "order setup");
-            g.p.x = g.s.foodTrip.parcel.x;
-            g.p.z = g.s.foodTrip.parcel.z;
             g.TickCourier(CourierRoute.Outbound);
             g.RefreshAchievements();
             g = Reload(g, roundTrip);
@@ -152,20 +150,13 @@ namespace LostDrive
         {
             var g = Yard();
             g.s.income = 30;
-            g.p.x = Game.Counter.x;
-            g.p.z = Game.Counter.z;
             Check(g.BuyFood(new Basket { apples = 1 }, true), "delivery setup");
             g.Step(2, null);
             g = Reload(g, roundTrip);
             Check(!g.Earned("courier") && g.s.foodTrip.riding, "ordered but not received");
-            g.TickCourier(CourierRoute.End);
+            g.TickCourier(CourierRoute.Outbound);
             g.RefreshAchievements();
-            Check(!g.Earned("courier") && g.s.foodTrip.Waiting, "unclaimed parcel counted");
-            g.p.x = g.s.foodTrip.parcel.x;
-            g.p.z = g.s.foodTrip.parcel.z;
-            Check(g.TakeParcel(), "could not pick up parcel");
-            g.RefreshAchievements();
-            Check(g.Earned("courier"), "pickup not counted");
+            Check(g.Earned("courier") && g.s.apples == 1, "automatic delivery not counted");
         }
     }
 }

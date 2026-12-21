@@ -4,8 +4,6 @@ namespace LostDrive
 {
     public sealed partial class YardView
     {
-        readonly Pos bikePosition=new Pos();
-        Transform parcel;
         public void WatchCourier()
         {
             follow=false;
@@ -18,21 +16,15 @@ namespace LostDrive
             if(!WatchingBike)watchBike=false;
             if(trip.riding)
             {
-                var xy=CourierRoute.Pose(trip,out float yaw,out float travel,out float speed,out float greeting);
-                bikePosition.x=xy.x;
-                bikePosition.z=xy.y;
-                float y=g.ground.Get(xy.x,xy.y);
-                BikeFrame(true,bikePosition.At(y+.025f),yaw,travel,speed,(trip.number-1)%3,!trip.arrived,greeting);
+                var bike=trip.bike;
+                float y=g.ground.Get(bike.x,bike.z);
+                float pause=trip.elapsed-trip.Handoff;
+                float greeting=pause>=0&&pause<2.15f?pause/2.15f:0;
+                float turn=pause<=CourierRoute.Greeting?180*Mathf.SmoothStep(0,1,(pause-2.15f)/1.25f):0;
+                BikeFrame(true,bike.At(y+.025f),trip.yaw+turn,trip.distance,trip.speed,
+                    (trip.number-1)%3,!trip.arrived,greeting);
             }
             else BikeFrame(false,Vector3.zero,0,0,0,0,false,0);
-            if(trip.Waiting)
-            {
-                var where=trip.parcel;
-                if(!parcel)parcel=Place("parcel",Vector3.zero,-13);
-                if(!parcel.gameObject.activeSelf)parcel.gameObject.SetActive(true);
-                parcel.position=where.At(g.ground.Get(where.x,where.z)+.02f);
-            }
-            else if(parcel&&parcel.gameObject.activeSelf)parcel.gameObject.SetActive(false);
         }
     }
 }

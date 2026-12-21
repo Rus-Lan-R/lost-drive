@@ -829,7 +829,7 @@ namespace LostDrive
                 float radius = Pos.Dist(dest,Saucer)<.01f ? SaucerRadius+1.45f :
                     Pos.Dist(dest,bin)<.01f ? 3.15f : Pos.Dist(dest,pc)<.01f ? 2.6f :
                     Pos.Dist(dest,gate)<.01f ? 3.7f : Pos.Dist(dest,Bed)<.01f ? BedReach :
-                    Pos.Dist(dest,Counter)<.01f ? 2.7f : s.foodTrip.Waiting&&Pos.Dist(dest,s.foodTrip.parcel)<.01f ? 2.65f : 1;
+                    Pos.Dist(dest,Counter)<.01f ? 2.7f : 1;
                 int belt = NearestSection(dest, .01f);
                 if (Pos.Dist(dest,p) < radius || (belt >= 0 &&
                     Conveyor.Overlaps(Conveyor.Position(this,belt), p, LoadReach, Conveyor.Turns(this,belt))))

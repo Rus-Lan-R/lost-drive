@@ -22,7 +22,7 @@ namespace LostDrive
                 bike = new CourierBike(root, silhouette, variant);
             }
             if (!bike.root.gameObject.activeSelf) bike.root.gameObject.SetActive(true);
-            bike.Pose(position, yaw, distance, speed, carrying, greeting);
+            bike.Pose(g.ground, position, yaw, distance, speed, carrying, greeting);
         }
 
         void DisposeBike()
@@ -220,14 +220,19 @@ namespace LostDrive
             }
             // All joints are in bicycle coordinates. Opposing pedals are driven by
             // travelled metres, so slowing to park also slows feet and wheels.
-            public void Pose(Vector3 point,float yaw,float distance,float speed,bool loaded,float greeting)
+            public void Pose(Ground ground,Vector3 point,float yaw,float distance,float speed,bool loaded,float greeting)
             {
+                // The last stretch to the player can be on a steep pile.
+                float x=Axle*Sin(yaw*Deg2Rad), z=-Axle*Cos(yaw*Deg2Rad);
+                float frontY=ground.Get(point.x+x,-point.z+z), rearY=ground.Get(point.x-x,-point.z-z);
+                float tilt=Clamp(Atan2(rearY-frontY,2*Axle)*Rad2Deg,-38,38);
+                point.y=Max(point.y,(frontY+rearY)*.5f+.025f);
                 float spin = distance / Wheel;
                 float phase = spin * .49f;
                 float ride = Clamp01(Abs(speed) / 1.5f);
                 float wave = Sin(PI * Clamp01(greeting));
                 float sway = Sin(phase) * ride;
-                root.SetPositionAndRotation(point, Quaternion.Euler(0,yaw,0)*Quaternion.Euler(0,0,1.8f*sway));
+                root.SetPositionAndRotation(point, Quaternion.Euler(tilt,yaw,1.8f*sway));
                 front.localRotation = rear.localRotation = Quaternion.AngleAxis(spin*Rad2Deg,Vector3.right);
                 crank.localRotation = Quaternion.AngleAxis(phase*Rad2Deg,Vector3.right);
                 Vector3 hip = new Vector3(.021f*sway,1.037f+.016f*ride*Cos(phase*2),-.218f);

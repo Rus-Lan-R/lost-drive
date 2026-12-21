@@ -16,12 +16,12 @@ namespace LostDrive
             return Min(Min(workshop,entrance),Min(parking,house));
         }
 
-        internal void GradeYard()
+        internal void GradePlot(System.Func<float,float,float> edgeAt)
         {
             for(int j=0;j<Nz;j++)
             for(int i=0;i<Nx;i++)
             {
-                float edge=LotEdge(MinX+i*Cell,MinZ+j*Cell);
+                float edge=edgeAt(MinX+i*Cell,MinZ+j*Cell);
                 if(edge>=3)continue;
                 int k=j*Nx+i;
                 heights[k]=Min(heights[k],Max(0,edge)*1.12f+Max(0,edge-1)*3);
@@ -42,7 +42,7 @@ namespace LostDrive
                 else if(Pos.Dist(s.waypoint,new Pos(-8.63f,-1.36f))<.01f)s.waypoint=new Pos(Bed.x,Bed.z);
                 else if(Pos.Dist(s.waypoint,new Pos(-7.25f,5.45f))<.01f)s.waypoint=new Pos(gate.x,gate.z);
             }
-            ground.GradeYard();
+            ground.GradePlot(Ground.LotEdge);
             foreach(var item in s.items)
             {
                 if(item.id==s.held)continue;
@@ -50,7 +50,7 @@ namespace LostDrive
                 if(edge>=3)continue;
                 float radius=sizes[item.kind].radius;
                 bool move=edge<radius&&item.id!=s.heroDisk;
-                if(move)MoveToRim(item,radius);
+                if(move)MoveToRim(item,radius,Ground.LotEdge);
                 float surface=ground.Get(item.x,item.z);
                 if(!move&&(!item.buried||item.y<surface-.01f))continue;
                 // Previously uncovered loot must not be buried again on migration.
@@ -61,7 +61,7 @@ namespace LostDrive
             s.expandedYard=true;
         }
 
-        void MoveToRim(Piece item,float radius)
+        void MoveToRim(Piece item,float radius,System.Func<float,float,float> edge)
         {
             // Find free space on the adjacent heap, not in the middle of the driveway.
             var point=new Pos();
@@ -71,7 +71,8 @@ namespace LostDrive
                 float angle=(i+item.id%24)*PI/12;
                 point.x=item.x+r*Cos(angle);
                 point.z=item.z+r*Sin(angle);
-                if(Ground.LotEdge(point.x,point.z)<radius+.3f||ground.Get(point.x,point.z)<.5f||
+                if(Abs(point.x)>46-radius||point.z< -50+radius||point.z>24-radius||
+                    edge(point.x,point.z)<radius+.3f||ground.Get(point.x,point.z)<.5f||
                     Conveyor.OverlapsAny(this,point,radius))continue;
                 bool free=true;
                 foreach(var other in s.items)

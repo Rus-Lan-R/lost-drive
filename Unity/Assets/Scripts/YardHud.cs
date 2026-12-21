@@ -299,7 +299,11 @@ namespace LostDrive
             }
             else if(tracking)
                 Pointer(signal,"HDD  "+CeilToInt(Pos.Dist(signal,p))+" м",Gold);
-            else if(s.hasWaypoint) Pointer(s.waypoint,CeilToInt(Pos.Dist(s.waypoint,p))+" м",Mint);
+            else if(s.hasWaypoint)
+            {
+                var direction=Pos.Dist(s.waypoint,Game.Counter)<.01f?g.ShopDirection:s.waypoint;
+                Pointer(direction,CeilToInt(Pos.Dist(s.waypoint,p))+" м",Mint);
+            }
             else if(full)
             {
                 var destination=DropOff();
@@ -333,7 +337,7 @@ namespace LostDrive
                 return g.money>=gear["torch"].price?("Купи фонарь за "+Cash(gear["torch"].price),"lights"):("Ночь · отдых до утра","camp");
             }
             if(s.energy<=20)return ("Пора отдохнуть","camp");
-            if(s.satiety<=25&&!g.AtParcel)return ("Пора поесть","food");
+            if(s.satiety<=25)return ("Пора поесть","food");
             if(g.hour>=18&&g.hour<20&&!g.Has("torch"))
                 return g.money>=gear["torch"].price?("Темнеет · купи фонарь","lights"):("Темнеет · к кровати","camp");
             if(g.pending)return ("Проверь диск у вагончика","computer");
@@ -480,7 +484,7 @@ namespace LostDrive
                 float aw=Min(282,freight.x-tool.xMax-24);
                 float x=Clamp(W/2-aw/2,tool.xMax+10,freight.x-10-aw);
                 var rect=new Rect(x,y,aw,h);
-                string caption=ParcelNearby?"Доставка":g.AtGrocer?"Продуктовый":CanUnload?"Разгрузить · "+Cash(SaleValue):ShowItem?sizes[nearby.kind].name:AtBin&&HasCargo?"Приёмка":
+                string caption=g.AtGrocer?"Продуктовый":CanUnload?"Разгрузить · "+Cash(SaleValue):ShowItem?sizes[nearby.kind].name:AtBin&&HasCargo?"Приёмка":
                     g.AtBed?"Кровать":AtComputer?"Вагончик":AtTruck?"У ворот":s.held!=0?sizes[g.held.kind].name:"";
                 Card(rect,Mint,14);
                 var keycap=new Rect(rect.x+12,rect.center.y-17,34,34);

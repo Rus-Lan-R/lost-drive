@@ -272,6 +272,7 @@ namespace LostDrive
             float road = RoadCentre(z);
             float slope = RoadCentre(z + .5f) - RoadCentre(z - .5f);
             float distance = Mathf.Abs(x - road) / Mathf.Sqrt(1 + slope * slope);
+            distance = Mathf.Min(distance, ShopLane(x,z) + 1.5f);
             float track = 1 - Mathf.SmoothStep(0, 1, (distance - 1.5f) / 5);
             float yard = Mathf.Clamp01(1 - ((x + 2) * (x + 2) + z * z) * .01f);
             return Color32.Lerp(Tint(0xb56e46, variation), Tint(0xe6a568, variation), Mathf.Max(track, yard));
@@ -306,7 +307,7 @@ namespace LostDrive
                     float width = (.035f + r.Next() * .16f) * (verge < 2 ? .56f : 1);
                     Flake(P(sx, width * .1f, sz), Quaternion.Euler(0, r.Next() * 360, 8),
                         width, width * .47f, width * .77f, Tint(r.Pick(Dirt)));
-                    if (verge < 2.6f || r.Next() > .11f) continue;
+                    if (verge < 2.6f || ShopLane(sx,sz)<.25f || r.Next() > .11f) continue;
                     int leaf = r.Pick(Weeds);
                     float height = .15f + r.Next() * .36f;
                     bool daisies = r.Next() > .58f;
