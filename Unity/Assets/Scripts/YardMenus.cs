@@ -21,15 +21,21 @@ namespace LostDrive
             if(panel=="computer"){Computer();return;}
             if(panel is "coin" or "coins" or "result"){ComputerDialog();return;}
             string title;
-            float height;
+            float height,mapHeight=0;
             switch(panel)
             {
                 case "food": title="Продукты";height=WideFood?374:606;break;
                 case "camp": title="Отдых и еда";height=g.Has("portable")?Min(H,632):582;break;
                 case "upgrades": title="Улучшения";height=UpgradeHeight;break;
                 case "upgrade": title="Улучшения";height=592;break;
-                case "map": title="Карта свалки";height=Min(H-24,651);break;
-                case "locate":title="Где поставить?";height=Min(H-24,627);break;
+                case "map":case "locate":case "land":
+                    title=panel=="land"?PlotTitle:panel=="locate"?"Где поставить?":compact?"Карта":"Карта свалки";
+                    // Keep the last row of buttons inside the card at any map width.
+                    float footer=panel=="land"?156:panel=="locate"?106:HasBelt||g.HasFleet?133:81;
+                    float padding=67+footer+19;
+                    mapHeight=Min(H-24-padding,Min(W-58,550)/yardMap.Aspect(panel=="land"));
+                    height=mapHeight+padding;
+                    break;
                 case "truck":title="Поставки";height=582;break;
                 case "contract":title="Договор";height=546;break;
                 case "journal":title="Дело о пропаже";height=551;break;
@@ -40,8 +46,11 @@ namespace LostDrive
             var card=new Rect((W-cardWidth)/2,(H-height)/2,cardWidth,height);
             Card(card,Panel,23);
             left=card.x+18;top=card.y+67;width=card.width-36;
-            Text(new Rect(left,card.y+12,width-54,42),title,compact?23:28,Cream,true);
-            if(panel=="food"||panel=="upgrades"||panel=="upgrade")
+            Text(new Rect(left,card.y+12,width-(panel=="land"?174:54),42),title,
+                compact?(panel=="land"?19:23):28,Cream,true);
+            if(panel=="map" && Button(new Rect(card.xMax-224,card.y+11,159,40),PlotTitle,null,true))
+            {OpenLand();return;}
+            if(panel=="food"||panel=="upgrades"||panel=="upgrade"||panel=="land")
                 Text(new Rect(left+width-174,card.y+12,121,42),Cash(g.money),17,Gold,true,TextAnchor.MiddleRight);
             if(Button(new Rect(card.xMax-55,card.y+11,40,40),"","close")){Show(panel=="locate"?"place":"");return;}
             switch(panel)
@@ -50,7 +59,8 @@ namespace LostDrive
                 case "camp":Camp();break;
                 case "upgrades":UpgradeList();break;
                 case "upgrade":UpgradeDetails();break;
-                case "map":case "locate":Map();break;
+                case "map":case "locate":Map(mapHeight);break;
+                case "land":LandMenu(mapHeight);break;
                 case "truck":TruckPanel();break;
                 case "contract":Contracts();break;
                 case "journal":Journal();break;
@@ -71,18 +81,23 @@ namespace LostDrive
             Center(Row(y,38),(page+1)+" / "+pages,16,Cream);
             if(Button(Row(y,38,width-97),"Дальше",null,false,page+1<pages))page++;
         }
-        void Map()
+        void Map(float mapHeight)
         {
             bool locating=panel=="locate";
-            float space=(HasBelt||g.HasFleet)&&!locating?231:192;
-            float w=Min(width,Min(550,(H-space)*1.2f));
-            Rect r=Row(0,w/1.2f,(width-w)/2,w);
+            float w=mapHeight*yardMap.Aspect();
+            Rect r=Row(0,mapHeight,(width-w)/2,w);
             Pos point=yardMap.Draw(r,body,locating?planned:null,plannedTurns,invalid==null,editing,parent:receiver,raised:plannedRaised,
                 group:locating?shape?.parts:null,reconnect:locating?reconnect:-1,outletIndex:locating?outletIndex:-1);
             if(point!=null)
             {
                 if(!locating&&yardMap.ClickedUnit!=null){OpenZones(yardMap.ClickedUnit);return;}
-                if(!locating){Mark(point);return;}
+                if(!locating)
+                {
+                    if(yardMap.ClickedGround&&!g.OwnsLand(point.x,point.z))
+                        OpenLand(Game.PlotAt(point.x,point.z),point);
+                    else Mark(point);
+                    return;
+                }
                 int selected=g.NearestSection(point,Max(.18f,6*102/w-Conveyor.HalfWidth));
                 if(pickBelt)
                 {
@@ -131,17 +146,16 @@ namespace LostDrive
         void TruckPanel()
         {
             int type=s.hasTrip?s.trip.type:s.offer;
-            int next=g.DispatchPad();
-            int destination=s.hasTrip?s.trip.pad:next;
-            bool blocked=!s.hasTrip&&!s.deliveryPaused&&next<0;
+            var trip=g.DeliveryPreview();
+            bool blocked=!s.deliveryPaused&&trip==null;
             var r=Row(0,77);
             Box(r,Tile,13);
             Icon("truck",left+10,r.y+16,40);
             Text(Row(4,32,56,width-126),cargo[type].name,compact?15:20,Cream,true);
             Text(Row(4,32,width-85,74),g.Tipped?"Готово":"+"+Cash(Fee(type)),compact?15:19,Mint,true,TextAnchor.MiddleRight);
-            string info=s.hasTrip?(g.Tipped?"Выгружено":"В пути")+"  ·  "+padNames[destination]:
+            string info=s.hasTrip?(g.Tipped?"Выгружено":"В пути")+"  ·  "+trip.Name:
                 s.deliveryPaused?"Подвоз на паузе":blocked?"Нет места. Расчисти площадку.":
-                "Через "+Max(0,CeilToInt(s.arrival-s.time))+" с  ·  "+padNames[destination];
+                "Через "+Max(0,CeilToInt(s.arrival-s.time))+" с  ·  "+trip.Name;
             Text(Row(32,40,56,width-62),info,compact?14:16,blocked?Rose:Faint,false,TextAnchor.MiddleLeft,true);
             bool automatic=g.PreferredPad<0;
             Text(Row(85,42,0,width-86),"Приоритет разгрузки",compact?15:17,Cream,true);
@@ -181,11 +195,11 @@ namespace LostDrive
                     Save();
                 }
             }
-            string hint=automatic?"Водитель выберет самую свободную площадку.":
-                "Если здесь нет места, водитель выберет другую площадку.";
+            string hint=automatic?"Водитель пополняет расчищенные места на твоей земле.":
+                "Если здесь нет места, водитель разгрузится на свободном участке.";
             Text(Row(278,42),hint,compact?14:16,Faint,false,TextAnchor.MiddleLeft,true);
-            int mark=destination>=0?destination:automatic?0:g.PreferredPad;
-            if(Half(322,false,blocked?"К завалу":"К разгрузке")){Mark(pads[mark]);return;}
+            var mark=trip?.Destination??pads[automatic?0:g.PreferredPad];
+            if(Half(322,false,blocked?"К завалу":"К разгрузке")){Mark(mark);return;}
             if(Half(322,true,"Договор")){Show("contract");return;}
             if(Button(Row(377,44),s.deliveryPaused?"Возобновить подвоз":s.hasTrip?"Приостановить после рейса":"Приостановить подвоз",null,s.deliveryPaused,true,compact?15:16))
             {
@@ -224,13 +238,17 @@ namespace LostDrive
         void Journal()
         {
             Line(0,s.found?"Ключ восстановлен":"2013  /  Потерянный диск",21,34,true);
-            Line(36,"В 2010-м я добыл 8 000 BTC. Через три года выбросил диск с ключом. В 2026-м на последние деньги купил эту свалку. Осталось найти одну вещь.",compact?16:18,107);
+            Line(36,"В 2010-м я добыл 8 000 BTC. Через три года выбросил диск с ключом. На последние деньги купил первый участок свалки.",compact?16:18,107);
             Line(151,"1 BTC = "+Cash(g.price)+"    /    игровой курс",16,30,true);
             Line(188,"Личных вещей "+s.clues+" из 3. Проверено дисков "+s.checkedIds.Count+".",16,41);
-            string clue=g.Has("log")?"Журнал приёмки указывает на "+g.zone+". ":"Поищи в старых кучах или купи журнал приёмки. ";
+            string clue=s.heroDisk==0?"Сдавай лом и купи любые четыре участка. Тогда улики помогут найти диск.":
+                g.Has("log")?"Журнал приёмки указывает на "+g.zone+". ":"Поищи в старых кучах или купи журнал приёмки. ";
             if(g.radius>0)clue+="На карте отмечена область радиусом "+g.radius.ToString("0.#").Replace('.',',')+" м.";
-            Line(230,s.found?"Кошелёк спасён. Можешь развивать завод дальше.":g.pending?"Есть непроверенные диски. Подойди к компьютеру в вагончике.":clue,17,99);
-            if(Half(351,false,"Открыть карту"))Show("map");
+            bool land=g.NextPlot>=0 && (s.heroDisk==0 || s.found);
+            Line(230,s.found?(!land?"Кошелёк спасён. Можешь развивать завод дальше.":
+                g.OriginalComplete?Game.ExpandHint:Game.FinishMapHint):
+                g.pending?"Есть непроверенные диски. Подойди к компьютеру в вагончике.":clue,17,99);
+            if(Half(351,false,land?"Участки":"Открыть карту")){if(land)OpenLand();else Show("map");return;}
             if(Half(351,true,g.pending?"К компьютеру":"Улики",true))
             {if(g.pending)Mark(pc);else{category=3;Show("shop");}}
             var goal=Goal();

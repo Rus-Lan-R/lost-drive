@@ -28,7 +28,7 @@ namespace LostDrive
                                Clamp(target.y,Top+insetY+rise,h-Bottom-insetY+rise));
         }
 
-        public static Vector2 Constrain(Vector2 point) =>
-            new Vector2(Clamp(point.x,-46,46),Clamp(point.y,-50,24));
+        public static Vector2 Constrain(Vector2 point, int north = Game.OriginalNorth) =>
+            new Vector2(Clamp(point.x,-46,46),Clamp(point.y,north,24));
     }
 }

@@ -106,7 +106,7 @@ namespace LostDrive
             Text(Row(0,37,x,width-x-60),path.title,FitTitle(path.title,width-x-60,compact?17:23),Cream,true);
             Text(Row(0,37,width-61),level+" / 4",compact?15:18,Mint,true,TextAnchor.MiddleRight);
             LevelBar(left+x,top+45,width-x,level);
-            GuideText(Row(54,44),ToolGuide.Hint(path.id,mobile),compact?14:16);
+            GuideText(Row(54,44),ToolGuide.Hint(path.id,mobile,s.heroDisk!=0),compact?14:16);
             for(int rank=1;rank<=3;rank++)
             {
                 bool done=rank<level,next=rank==level;

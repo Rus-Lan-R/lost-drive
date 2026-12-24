@@ -51,6 +51,7 @@ namespace LostDrive
             DigbotTests.Run(roundTrip);
             PlantTests.Run(roundTrip);
             ZoneTests.Run(roundTrip);
+            HaulerTests.Run(roundTrip);
             MovementAndTerrain();
             TargetSelection();
             CarryAndThrow();
@@ -73,6 +74,8 @@ namespace LostDrive
             BladeTerrainTests.Run();
             ProtectedFinds(roundTrip);
             CoinTests.Run(roundTrip);
+            LandAutomationTests.Run();
+            LandTests.Run(roundTrip);
             foreach (int seed in new[] { 1, 3373, 13924 }) FindOriginal(seed, roundTrip);
         }
 
@@ -330,10 +333,25 @@ namespace LostDrive
                 var pad = Catalog.pads[i];
                 g.ground.Dump(pad.x, pad.z, 5, 6);
             }
-            g = Reload(g, roundTrip);
-            g.Step(2, null);
-            Check(g.waiting && !g.s.hasTrip && g.s.batches == 2 && g.money == 0 && g.s.items.Count == 0,
-                "unloaded onto a full pad or into a locked warehouse");
+            var overflow = Reload(g, roundTrip);
+            overflow.Step(2, null);
+            Check(overflow.s.hasTrip && overflow.s.trip.pad<0 && overflow.s.batches==2 &&
+                overflow.money==0 && overflow.PreferredPad==1, "full bays blocked the field detour or paid early");
+            Pos site=overflow.s.trip.Destination;
+            float initial=overflow.ground.Get(site.x,site.z);
+            float drop=TruckRoute.DropTime(overflow.s.trip);
+            overflow=Reload(overflow,roundTrip);
+            Check(Pos.Dist(site,overflow.s.trip.Destination)==0 && drop==TruckRoute.DropTime(overflow.s.trip),
+                "field destination changed in transit");
+            overflow.Step(drop-overflow.s.trip.elapsed+.1f,null);
+            Check(overflow.Tipped && overflow.s.batches==3 && overflow.money==Catalog.cargo[0].fee &&
+                overflow.ground.Get(site.x,site.z)>initial+1 && overflow.s.items.Count==Catalog.cargo[0].types.Length,
+                "overflow truck failed to replenish the destination");
+            overflow=Reload(overflow,roundTrip);
+            overflow.Step(TruckRoute.EndTime(overflow.s.trip),null);
+            Check(!overflow.s.hasTrip && overflow.s.batches==3 && overflow.money==Catalog.cargo[0].fee &&
+                overflow.s.items.Count==Catalog.cargo[0].types.Length,"field delivery repeated on reload");
+
             var expanded = Reload(g, roundTrip);
             Fund(expanded, "lot");
             expanded.Step(.5f, null);
@@ -480,7 +498,7 @@ namespace LostDrive
             g.Add("clue", 0, 2);
             var can = g.Add("can", 0, 2);
             g.Step(.1f, null);
-            Check(g.s.clues == 1 && g.circle != null && g.pending && g.s.items.Contains(can) && g.weight == g.capacity,
+            Check(g.s.clues == 1 && g.circle == null && g.pending && g.s.items.Contains(can) && g.weight == g.capacity,
                 "full bag blocked clues or disks, or accepted extra scrap");
             Check(g.RepairFee(disk.id)==38 && !g.ReadDisk(disk.id).HasValue && g.pending,
                 "incorrect repair quote or unpaid repair consumed the disk");
@@ -501,11 +519,14 @@ namespace LostDrive
         static void FindOriginal(int seed, Func<State, State> roundTrip)
         {
             var g = new Game(seed);
+            Check(g.money == 0 && g.s.tool == "shovel" && g.waiting && g.PreferredPad == -1 &&
+                g.circle == null && g.target == null && g.s.heroDisk == 0, "new game " + seed);
+            LandTests.OpenCore(g);
+            g = Reload(g, roundTrip);
             int id = g.s.heroDisk;
             var origin = g.s.origin;
-            Check(g.money == 0 && g.s.tool == "shovel" && g.waiting && g.PreferredPad == -1 &&
-                g.circle == null && g.target != null &&
-                g.target.buried && Pos.Dist(g.target, origin) == 0 && !g.ReadDisk(id).HasValue, "new game " + seed);
+            Check(g.circle == null && g.target != null && g.target.buried && g.target.depth > 3 &&
+                Pos.Dist(g.target, origin) == 0 && !g.ReadDisk(id).HasValue, "deep burial " + seed);
             float radius = float.PositiveInfinity;
             foreach (string clue in new[] { "log", "photo", "witness" })
             {
@@ -527,18 +548,21 @@ namespace LostDrive
                 "could not excavate the original disk in world " + seed);
             Stand(g, Catalog.pc.x, Catalog.pc.z);
             g = Reload(g, roundTrip);
+            Check(g.PlotAvailable(Game.FirstRim) && !g.PlotAvailable(Game.FirstExpansion),
+                "unverified drive changed expansion rights");
             var result = g.ReadDisk(id);
             Check(result.HasValue && result.Value.title == "wallet.dat" && g.s.found && !g.ReadDisk(id).HasValue,
                 "wallet verification failed in world " + seed);
             g = Reload(g, roundTrip);
             Check(g.s.found && g.s.checkedIds.Contains(id), "victory lost on load");
-            if (g.s.hasTrip) g.Step(TruckRoute.EndTime(g.s.trip.pad) - g.s.trip.elapsed + .1f, null);
+            if (g.s.hasTrip) g.Step(TruckRoute.EndTime(g.s.trip) - g.s.trip.elapsed + .1f, null);
             int before = g.money, fee = Economy.DeliveryFee(g.s, g.s.offer);
             g.s.time = g.s.arrival;
             g.Step(.05f, null);
             Check(g.s.hasTrip, "post-win automatic delivery blocked");
-            g.Step(TruckRoute.DropTime(g.s.trip.pad)+.2f, null);
+            g.Step(TruckRoute.DropTime(g.s.trip)+.2f, null);
             Check(g.money == before + fee, "post-win delivery paid incorrectly");
+            LandTests.Expand(g,roundTrip);
         }
     }
 }

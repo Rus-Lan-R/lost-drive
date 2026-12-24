@@ -19,7 +19,8 @@ namespace LostDrive
         static SaveFile ReadYard(string json)
         {
             var f=JsonUtility.FromJson<SaveFile>(json);
-            if(f?.state?.player==null||f.heights?.Length!=193*161||f.state.inventory?.Length!=6)
+            if(f?.state?.player==null||!Ground.ValidSize(f.state,f.heights?.Length??0)||
+                !Array.TrueForAll(f.heights,v=>v>=0 && v<1e10f)||f.state.inventory?.Length!=6)
                 throw new Exception("Invalid yard data");
             return f;
         }
@@ -57,6 +58,12 @@ namespace LostDrive
         bool ShowItem=>!g.AtGrocer&&nearby!=null&&!g.AtBed&&!CanUnload&&!AtComputer&&!(AtBin&&HasCargo)&&!AtTruck&&g.held==null;
         bool HasBelt=>g.Has("conveyor");
 #if UNITY_WEBGL && !UNITY_EDITOR
+        const string BrowserWorld="browser-storage";
+        bool browserStorage;
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern int LostDriveStoreWorld(string key,string json);
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern string LostDriveReadWorld(string key);
         [System.Runtime.InteropServices.DllImport("__Internal")]
         static extern int LostDriveTouch();
         [System.Runtime.InteropServices.DllImport("__Internal")]
@@ -69,7 +76,7 @@ namespace LostDrive
         void RecordYard(string json=null)
         {
             if(canWrite)LostDriveRecord(s.yardId,s.sold,g.PlayerLevel,s.checkedIds.Count,g.AwardCount,s.found?1:0,
-                json??PlayerPrefs.GetString(SaveKey),panel=="pause"?1:0);
+                json??LocalYard(),panel=="pause"?1:0);
         }
         // Invoked by the WebGL shell after the server accepts this page's write.
         [UnityEngine.Scripting.Preserve]
@@ -81,7 +88,7 @@ namespace LostDrive
         public void LoadCloudYard(string json)
         {
             if(!boardOpen || !canWrite)return;
-            string previous=PlayerPrefs.GetString(SaveKey);
+            string previous=LocalYard();
             string previousBase=confirmedCheckpoint;
             try
             {
@@ -90,20 +97,47 @@ namespace LostDrive
                 Show("");
                 Begin(incoming,true);
                 confirmedCheckpoint=incoming.checkpoint;
-                PlayerPrefs.SetString(SaveKey,json);
-                PlayerPrefs.Save();
-                RecordYard(json);
+                StoreYard(json);
             }
             catch(Exception)
             {
                 confirmedCheckpoint=previousBase;
                 Begin(ReadYard(previous),true);
-                PlayerPrefs.SetString(SaveKey,previous);
-                PlayerPrefs.Save();
                 Debug.LogWarning("Could not restore the cloud yard. Kept the local save.");
+                return;
             }
+            RecordYard(json);
         }
 #endif
+        string LocalYard()
+        {
+            string saved=PlayerPrefs.GetString(SaveKey);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            browserStorage=saved==BrowserWorld;
+            if(browserStorage)return LostDriveReadWorld(SaveKey)??throw new Exception("Missing browser save");
+#endif
+            return saved;
+        }
+
+        void StoreYard(string json)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // A full yard exceeds WebGL's PlayerPrefs budget. Keep the old key as
+            // the pointer and switch only after the browser accepts the full JSON.
+            if(browserStorage||json.Length>=850000)
+            {
+                if(LostDriveStoreWorld(SaveKey,json)==0)throw new Exception("Browser storage unavailable");
+                if(browserStorage)return;
+                json=BrowserWorld;
+            }
+#endif
+            PlayerPrefs.SetString(SaveKey,json);
+            PlayerPrefs.Save();
+#if UNITY_WEBGL && !UNITY_EDITOR
+            browserStorage=json==BrowserWorld;
+#endif
+        }
+
         void Awake()
         {
             // HUD and menus use explicit Rects throughout.
@@ -123,7 +157,7 @@ namespace LostDrive
             {
                 try
                 {
-                    saved=ReadYard(PlayerPrefs.GetString(SaveKey));
+                    saved=ReadYard(LocalYard());
                     confirmedCheckpoint=saved.parent;
                 }
                 catch(Exception e)
@@ -179,8 +213,7 @@ namespace LostDrive
                 g.RefreshAchievements();
                 string json=JsonUtility.ToJson(new SaveFile{state=s,heights=g.ground.HeightsForSerialization,
                     checkpoint=Guid.NewGuid().ToString("N"),parent=confirmedCheckpoint});
-                PlayerPrefs.SetString(SaveKey,json);
-                PlayerPrefs.Save();
+                StoreYard(json);
                 saveAt=s.time+12;
 #if UNITY_WEBGL && !UNITY_EDITOR
                 RecordYard(json);
@@ -299,6 +332,7 @@ namespace LostDrive
             if(AtComputer) return "Компьютер";
             if(AtTruck) return "Поставки";
             if(s.held!=0) return "Бросить";
+            if(!g.OwnsLand(p))return "Участки";
             if(nearby==null) return "";
             if(nearby.kind=="box"||nearby.kind=="bag") return "Открыть";
             if(nearby.kind=="tv"||s.tool=="cutter") return "Разобрать";
@@ -318,6 +352,7 @@ namespace LostDrive
             if(AtComputer){Show("computer");return;}
             if(AtTruck){Show("truck");return;}
             if(s.held!=0){g.Drop();return;}
+            if(!g.OwnsLand(p)){OpenLand(Game.PlotAt(p.x,p.z));return;}
             if(nearby==null)
             {
                 g.Tip(s.tool=="loader"?"Толкай лом ковшом по направлению к ленте.":"Подойди к коробке, технике или вагончику.");
@@ -536,6 +571,7 @@ namespace LostDrive
                 else if(panel=="place"&&pickingSpan)ResetSpan();
                 else if(panel=="place" && confirmRemoval)confirmRemoval=false;
                 else if(panel=="reach")ReturnToArm();
+                else if(panel=="land")Show("map");
                 else if(panel=="shop"&&shopInfo!=null)shopInfo=null;
                 else if(pocketOpen)TogglePocket();
                 else if(panel=="worksite")CloseZones();

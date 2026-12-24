@@ -7,6 +7,7 @@ namespace LostDrive
     {
         DrillWalker walker;
         FreightCopter copter;
+        HaulerRig sorterRig, pilerRig;
 
         void AnimateFleet(float dt)
         {
@@ -24,14 +25,30 @@ namespace LostDrive
             }
             walker?.Show(hasSpider);
             copter?.Show(hasDrone);
+            AnimateHauler(ref sorterRig, "sortbot", g.s.sortbot, dt);
+            AnimateHauler(ref pilerRig, "piler", g.s.piler, dt);
+        }
+
+        void AnimateHauler(ref HaulerRig rig, string id, HaulerUnit unit, float dt)
+        {
+            bool visible = unit != null && g.Has(id);
+            if (visible)
+            {
+                rig ??= new HaulerRig(root, mat, id);
+                rig.Pose(g, models, unit, dt);
+            }
+            rig?.Show(visible);
         }
 
         void DisposeFleet()
         {
             walker?.Dispose();
             copter?.Dispose();
+            sorterRig?.Dispose();
+            pilerRig?.Dispose();
             walker = null;
             copter = null;
+            sorterRig = pilerRig = null;
         }
 
         // Reuse the courier's rigid joint batching. Only the LEDs need a

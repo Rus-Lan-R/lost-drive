@@ -108,6 +108,7 @@ namespace LostDrive
         static void LogisticsAndSearch()
         {
             var clues=new Game(73);
+            LandTests.OpenCore(clues);
             clues.s.bonusXp=Progression.MaxXp;
             clues.s.income=100000;
             foreach(string id in new[]{"log","photo","witness"})

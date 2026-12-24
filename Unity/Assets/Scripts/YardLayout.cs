@@ -21,7 +21,7 @@ namespace LostDrive
             for(int j=0;j<Nz;j++)
             for(int i=0;i<Nx;i++)
             {
-                float edge=edgeAt(MinX+i*Cell,MinZ+j*Cell);
+                float edge=edgeAt(MinX+i*Cell,StartZ+j*Cell);
                 if(edge>=3)continue;
                 int k=j*Nx+i;
                 heights[k]=Min(heights[k],Max(0,edge)*1.12f+Max(0,edge-1)*3);
@@ -71,7 +71,7 @@ namespace LostDrive
                 float angle=(i+item.id%24)*PI/12;
                 point.x=item.x+r*Cos(angle);
                 point.z=item.z+r*Sin(angle);
-                if(Abs(point.x)>46-radius||point.z< -50+radius||point.z>24-radius||
+                if(Abs(point.x)>46-radius||point.z<North+radius||point.z>24-radius||
                     edge(point.x,point.z)<radius+.3f||ground.Get(point.x,point.z)<.5f||
                     Conveyor.OverlapsAny(this,point,radius))continue;
                 bool free=true;

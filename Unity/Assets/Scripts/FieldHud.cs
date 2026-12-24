@@ -70,7 +70,7 @@ namespace LostDrive
         void FieldNav()
         {
             if(NavIcon(0,"pause")){Show("pause");return;}
-            if(NavIcon(1,"map")){Show("map");return;}
+            if(NavIcon(1,"map",g.CanBuyPlot(g.NextPlot))){Show("map");return;}
             if(NavIcon(2,"task",g.pending)){Show("journal");return;}
 
             if(NavIcon(3,TrophyIcon,UnseenAwards)){OpenAwards();return;}
@@ -128,7 +128,7 @@ namespace LostDrive
                 Box(cap,Ink,7);Center(cap,"E",15,Cream);
                 r.xMin+=35;
             }
-            string caption=g.AtGrocer?"":CanUnload?Cash(SaleValue):ShowItem?sizes[nearby.kind].name:"";
+            string caption=g.AtGrocer?"":action=="Участки"?Game.PlotName(Game.PlotAt(p.x,p.z)):CanUnload?Cash(SaleValue):ShowItem?sizes[nearby.kind].name:"";
             if(caption=="")Center(r,action,action.Length>14?13:15,Ink);
             else
             {

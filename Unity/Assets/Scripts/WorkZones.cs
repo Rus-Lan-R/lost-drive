@@ -16,14 +16,15 @@ namespace LostDrive
 
     public sealed partial class Game
     {
-        public static readonly string[] ZoneUnits={"digbot","stacker","spider","drone","radar","robot"};
+        public static readonly string[] ZoneUnits={"digbot","stacker","spider","drone","radar","robot","sortbot","piler"};
 
         public Pos UnitPosition(string id) => id switch {
             "digbot"=>s.digbot, "stacker"=>s.stacker, "spider"=>s.spider,
-            "drone"=>s.drone, "radar"=>s.radar, "robot"=>s.robot, _=>null
+            "drone"=>s.drone, "radar"=>s.radar, "robot"=>s.robot,
+            "sortbot" or "piler"=>Hauler(id), _=>null
         };
 
-        static bool InYard(Pos at)=>at!=null && Abs(at.x)<=46 && at.z>=-50 && at.z<=24;
+        bool InYard(Pos at)=>at!=null && Abs(at.x)<=46 && at.z>=North && at.z<=24 && OwnsLand(at);
 
         void PrepareZones()
         {
@@ -54,6 +55,7 @@ namespace LostDrive
         public int ZoneSize(string id)=>Assigned(id)?.size??2;
         public float ZoneRadius(string id,int size)
         {
+            if(IsHauler(id))return size==0?12:size==1?24:200;
             float reach=id switch {
                 "digbot"=>DigbotReach,"stacker"=>4,"spider"=>SpiderReach,
                 "drone"=>DroneReach,"radar"=>RadarReach,"robot"=>10,_=>0
@@ -164,6 +166,16 @@ namespace LostDrive
                 case "robot":
                     s.robot.x=at.x; s.robot.z=at.z;
                     break;
+                case "sortbot":
+                case "piler":
+                    var bot=Hauler(id);
+                    bot.ResetRoute();
+                    if(!bot.Loaded)
+                    {
+                        bot.x=at.x; bot.z=at.z;
+                        bot.y=ground.Get(at.x,at.z)+1.65f;
+                    }
+                    break;
                 case "spider":
                     var a=s.spider;
                     a.x=at.x; a.z=at.z;
@@ -209,6 +221,7 @@ namespace LostDrive
         {
             string partner=id switch {
                 "drone" or "radar" or "robot"=>"spider",
+                "piler"=>"stacker",
                 "stacker"=>"digbot", "digbot"=>"stacker",
                 "spider"=>Has("drone")?"drone":"radar", _=>null
             };

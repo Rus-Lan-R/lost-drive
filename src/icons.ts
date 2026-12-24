@@ -71,6 +71,28 @@ const shapes:Record<string,string>={
   <rect x="1.6" y="10.7" width="8.4" height="7.8" rx=".8" fill="#df7728" stroke="#ffbf69" stroke-width="1.5"/>
   <path d="M4.4 10.5h2.8V15l-1.4-.9-1.4.9Z" fill="#ffe7ae" stroke="none"/>
   <path d="M12.1 13.6v6.9H2" stroke="#65aeff" stroke-width="2.4"/>`,
+ sortbot:`
+  <path d="M3 9l-1 4m19-4 1 4" stroke="#7ceffd" stroke-width="2.1"/>
+  <path d="M8 11 5 15l2 4m9-8 3 4-2 4" stroke="#a7c7d9" stroke-width="2.1"/>
+  <path d="M7.8 16.2H6l1.9 4m8.3-4H18l-1.9 4" stroke="#ffba35" stroke-width="2.4"/>
+  <path d="M3.5 5.7 3 8.3m17.5-2.6.5 2.6" stroke="#ffd255" stroke-width="3.9"/>
+  <rect x="5.2" y="3.8" width="13.6" height="8.7" rx="3" fill="#119d98" stroke="#56f7ce" stroke-width="1.6"/>
+  <circle cx="12" cy="7.8" r="5" fill="#183249" stroke="#ffc33a" stroke-width="1.9"/>
+  <circle cx="12" cy="7.8" r="2.6" fill="#17cbca" stroke="none"/>
+  <circle cx="11.3" cy="7.1" r="1.3" fill="#edffff" stroke="none"/>
+  <rect x="9.6" y="16.6" width="4.8" height="4.8" rx=".6" transform="rotate(-12 12 19)" stroke="#5fedb6" stroke-width="1.4" fill="#144547"/>
+  <path d="M8.7 18.6h6.6" stroke="#ecffff" stroke-width="1.5"/>`,
+ piler:`
+  <path d="M3.2 9 2 14m18.8-5 1.2 5" stroke="#74f6ff" stroke-width="2.3"/>
+  <path d="M3.7 6.8 3 9.5m17.3-2.7.7 2.7" stroke="#ff872c" stroke-width="4.3"/>
+  <path d="M8 10l-3 3 .8 3M16 10l3 3-.8 3" stroke="#abcbd5" stroke-width="2.3"/>
+  <path d="M12 2.6V4" stroke="#ff6d43" stroke-width="3.7"/>
+  <rect x="5.3" y="3.6" width="13.4" height="8.8" rx="2.8" fill="#ff9d22" stroke="#ffdb57" stroke-width="1.7"/>
+  <rect x="6.6" y="5.6" width="10.8" height="5.3" rx="2.3" fill="#1a3648" stroke="none"/>
+  <path d="M9.8 7.8v.9m4.4-.9v.9" stroke="#8affed" stroke-width="2.2"/>
+  <path d="M7 19l2.5-4 2 .8 3-2 3 5" fill="#638196" stroke="#bcd8e8" stroke-width="1.3"/>
+  <path d="M3.5 19.5 5 14l4 4h6l4-4 1.5 5.5Z" fill="#ee6918" stroke="#ffb228" stroke-width="1.9"/>
+  <path d="M5 20v1.7M9.6 20v1.7m4.8-1.7v1.7M19 20v1.7" stroke="#d1e5ed" stroke-width="2.4"/>`,
  radar:`
   <path d="M10 13 4.5 21.8M10 14v7.8M10 13l5.5 8.8" stroke="#a9bfd9" stroke-width="2.2"/>
   <rect x="6" y="13.5" width="8" height="3.6" rx="1" fill="#117784" stroke="#64eed6" stroke-width="1.45"/>

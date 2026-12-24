@@ -80,6 +80,7 @@ namespace LostDrive
         public static bool Remove(Game g, int index)
         {
             if (RemoveProblem(g,index) != null) return false;
+            g.ground.ReleaseBelt(Position(g,index));
             var s = g.s;
             int n = Count(g), parent = Receiver(g,index);
             var mounts = CaptureArmMounts(g);

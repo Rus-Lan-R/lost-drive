@@ -11,9 +11,17 @@ namespace LostDrive {
 }
 [Serializable] public class Player:Pos {public float y,yaw=.48f; public Player(){z=2;}}
 [Serializable] public class Piece:Pos {
- public int id; public string kind; public float y,yaw,roll,vx,vy,vz,depth,rollSpeed; public bool buried,fromSpider;
+ public int id,pile; public string kind; public float y,yaw,roll,vx,vy,vz,depth,rollSpeed; public bool buried,fromSpider;
 }
-[Serializable] public class Trip {public int type,pad,routeVersion; public float elapsed;}
+[Serializable] public class Trip {
+ public int type,pad,routeVersion;
+ public float elapsed;
+ // Negative pad means a field delivery. Ignore site for pre-existing pad trips.
+ public Pos site;
+ [NonSerialized] internal TruckRoute.Route route;
+ public Pos Destination=>pad<0?site:Catalog.pads[pad];
+ public string Name=>pad<0?Game.PlotName(Game.PlotAt(site.x,site.z)):Catalog.padNames[pad];
+}
 [Serializable] public class BeltSection:Pos {
  public int turns;
  public bool raised;
@@ -37,6 +45,7 @@ namespace LostDrive {
  public int rank;
 }
 [Serializable] public class State {
+ public int ownedPlots,soldAtPurchase;
  public bool progressReady;
  public int bonusXp,dismantled;
  // Ownership stays in upgrades so pre-level saves retain the same equipment.
@@ -80,6 +89,7 @@ namespace LostDrive {
  public DigbotUnit digbot;
  public RadarUnit radar;
  public SpiderUnit spider;
+ public HaulerUnit sortbot,piler;
  public DroneUnit drone;
  public bool armOff;
  public ArmJob arm;

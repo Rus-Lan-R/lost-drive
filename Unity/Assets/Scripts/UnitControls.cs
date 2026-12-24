@@ -132,7 +132,7 @@ namespace LostDrive
         {
             var at=Project(view.UnitAnchor(id));
             string name=panel!="unit"?gear[id].name:
-                roam?"Вся свалка":"Радиус "+Game.Metres(g.ZoneRadius(id,nextSize));
+                roam||WholeYard(id,nextSize)?"Вся свалка":"Радиус "+ZoneExtent(id,nextSize);
             if(id=="arm" && g.ArmCount>1 && view.PickedArmSection>=0)
                 name+=" №"+(g.ArmAt(view.PickedArmSection)+1);
             float width=48+name.Length*10;
@@ -147,10 +147,27 @@ namespace LostDrive
 
         Vector2 GroundPin(Pos pos)=>Project(pos.At(g.ground.Get(pos.x,pos.z)+.1f));
 
-        void SiteMarker(Color tint,Pos site,Pos end,bool direct=false)
+        void SiteMarker(Color tint,Pos site,Pos end,bool direct=false,bool valid=true)
         {
-            ArmRadius(unit=="digbot"&&!direct?end:site,g.ZoneRadius(unit,nextSize),tint);
+            var centre=unit=="digbot"&&!direct?end:site;
+            if(centre!=null&&!WholeYard(unit,nextSize))ArmRadius(centre,g.ZoneRadius(unit,nextSize),tint);
             var a=GroundPin(site);
+            if(unit=="sortbot"&&valid)
+            {
+                // Near a boundary the group can shift away from the pointer.
+                // Keep the selected centre visible as well as the real piles.
+                Box(Centred(a.x,a.y,12,12),Ink,6);
+                Box(Centred(a.x,a.y,8,8),tint,4);
+                float d=Clamp(1.5f*H/view.cam.orthographicSize,20,34);
+                for(int i=0;i<3;i++)
+                {
+                    var point=GroundPin(Game.SortPile(site,i));
+                    Box(Centred(point.x,point.y,d,d),YardMap.PileColor(i),d/2);
+                    Box(Centred(point.x,point.y,d-5,d-5),Ink,d/2);
+                    Icon(i==0?"can":i==1?"board":"iron",point.x-d*.34f,point.y-d*.34f,d*.68f);
+                }
+                return;
+            }
             if(end!=null)
             {
                 var b=GroundPin(end);
@@ -183,10 +200,11 @@ namespace LostDrive
             bool valid=!unitPlacing||ValidUnitSite;
             if(Paint)
             {
-                if(unitPlacing)SiteMarker(valid?tint:Rose,nextSite,routeEnd);
+                if(unitPlacing)SiteMarker(valid?tint:Rose,nextSite,routeEnd,valid:valid);
                 else
                 {
                     if(unit=="digbot")SiteMarker(tint,s.digbot,g.WorkSite(unit),true);
+                    else if(Game.IsHauler(unit))SiteMarker(tint,nextSite,null);
                     else if(!roam)ArmRadius(nextSite,g.ZoneRadius(unit,nextSize),tint);
                     UnitTag(unit);
                 }
@@ -196,9 +214,11 @@ namespace LostDrive
             float x=r.x+11,y=r.y+9,w=r.width-22,right=x+w;
             if(unitPlacing)
             {
-                string hint=!g.CanWorkAt(nextSite)?"Здесь нельзя поставить робота":
+                string hint=!g.OwnsLand(nextSite)?"Сначала купи участок на карте":
+                    !g.CanWorkAt(nextSite)?"Здесь нельзя поставить робота":
                     !canReachBelt?"Выбери точку ближе к ленте":
-                    unit=="digbot"?"Нажми, где собрать кучу":"Нажми на землю или перетащи метку";
+                    unit=="sortbot"?"Выбери место для трёх куч":
+                    unit=="digbot"||unit=="piler"?"Нажми, где собрать кучу":"Нажми на землю или перетащи метку";
                 Icon(unit,x,y,26);
                 Text(new Rect(x+32,y,w-32,26),hint,FitTitle(hint,w-32,16),valid?Cream:Rose,true);
                 y+=32;
@@ -208,7 +228,8 @@ namespace LostDrive
                 {
                     var slot=new Rect(x+72+(third+8)*i,y,third,39);
                     Box(slot,nextSize==i?tint:Tile,10);
-                    Center(slot,Game.Metres(g.ZoneRadius(unit,i)),15,nextSize==i?Ink:Cream);
+                    string extent=ZoneExtent(unit,i);
+                    Center(slot,extent,FitTitle(extent,third-5,15),nextSize==i?Ink:Cream);
                     if(Hit(slot)){sounds.Play("click");nextSize=i;}
                 }
                 y+=46;

@@ -26,7 +26,7 @@ namespace LostDrive
     public sealed partial class Game
     {
         public bool HasFleet => HasPlant || Has("robot");
-        bool HasPlant => Has("spider") || Has("drone") || Has("digbot") || Has("stacker") || Has("radar");
+        bool HasPlant => Has("spider") || Has("drone") || Has("digbot") || Has("stacker") || Has("radar") || Has("sortbot") || Has("piler");
         public float SpiderReach => 6 + 2 * Bonus("spider");
         public float DroneReach => 10 + 2 * Bonus("drone");
         public bool SpiderIdle => spiderRetry > 0 && !s.spider.hasTarget;
@@ -46,18 +46,23 @@ namespace LostDrive
             digbotDigging = s.digbot.volume > 0;
             s.spider ??= new SpiderUnit();
             s.drone ??= new DroneUnit();
+            s.sortbot ??= new HaulerUnit();
+            s.piler ??= new HaulerUnit();
             PrepareZones();
             if (!HasPlant) { s.hasSite = false; return; }
             spiderDigging = s.spider.hasTarget && s.spider.cycle >= .8f;
             if (!s.hasSite || !InYard(s.site))
             {
                 s.hasSite = false;
-                Deploy(Has("drone") ? "drone" : Has("digbot")?"digbot":Has("stacker")?"stacker":Has("radar")?"radar":"spider");
+                Deploy(Has("drone") ? "drone" : Has("digbot")?"digbot":Has("stacker")?"stacker":Has("radar")?"radar":Has("spider")?"spider":Has("sortbot")?"sortbot":"piler");
             }
             CountBags();
         }
 
         public bool CanWorkAt(Pos at) => InYard(at) && !YardObstacles.Blocked(this,at.x,at.z,.6f);
+
+        // Ignore inaccessible heaps when choosing a location or a digging direction.
+        float WorkHeight(float x, float z) => OwnsLand(x,z) ? ground.Get(x,z) : 0;
 
         // Original group order, also used to seed a yard's first shared site.
         public bool SetWorkSite(Pos at)
@@ -79,21 +84,25 @@ namespace LostDrive
                 var at = new Pos();
                 float best = float.MinValue;
                 var choice = new Pos(5, 2);
+                // A purchase can happen while scouting an unowned plot.
+                Pos origin = OwnsLand(p) ? p : new Pos(5, 2);
                 for (int ring = 2; ring <= 6; ring += 2)
                 for (int i = 0; i < 16; i++)
                 {
-                    at.x = p.x + ring * Cos(i * PI / 8);
-                    at.z = p.z + ring * Sin(i * PI / 8);
+                    at.x = origin.x + ring * Cos(i * PI / 8);
+                    at.z = origin.z + ring * Sin(i * PI / 8);
                     if (!CanWorkAt(at)) continue;
                     float height = ground.Get(at.x, at.z);
                     float score = Min(1.2f, height) - ring * .12f;
-                    if (id=="digbot") score = Min(2,ground.Get(at.x + 4*Cos(i*PI/8), at.z + 4*Sin(i*PI/8))) - height - .12f*ring;
+                    if (id=="digbot") score = Min(2,WorkHeight(at.x + 4*Cos(i*PI/8), at.z + 4*Sin(i*PI/8))) - height - .12f*ring;
+                    if (IsHauler(id)) score = -height - Abs(ring-4)*.25f;
                     if (score <= best) continue;
                     best = score;
                     choice.x = at.x; choice.z = at.z;
                 }
                 if (id == "digbot" || id == "stacker") choice = BeltSite() ?? choice;
-                if (!SetWorkSite(choice)) SetWorkSite(new Pos(32, -32));
+                // Even a dense network must leave this pad clear.
+                if (!SetWorkSite(choice)) SetWorkSite(pads[0]);
             }
             else
             {
@@ -118,7 +127,7 @@ namespace LostDrive
             var site=WorkSite("spider");
             float distance=WorkRadius("spider")+2;
             foreach (var b in s.items)
-                if (b.fromSpider && b.id != s.held && Pos.Dist(site, b) <= distance) WaitingBags++;
+                if (b.fromSpider && b.id != s.held && Pos.Dist(site, b) <= distance && OwnsLand(b)) WaitingBags++;
         }
 
         void RunFleet(float dt)
@@ -129,6 +138,8 @@ namespace LostDrive
             if (Has("stacker")) RunStacker(dt);
             if (Has("spider")) RunSpider(dt);
             if (Has("drone")) RunDrone(dt);
+            if (Has("sortbot")) RunHauler("sortbot",s.sortbot,dt);
+            if (Has("piler")) RunHauler("piler",s.piler,dt);
         }
 
         bool SpiderPath(SpiderUnit a, float x, float z, float distance)
@@ -165,7 +176,7 @@ namespace LostDrive
             {
                 float dx = x - site.x, dz = z - site.z;
                 if (dx * dx + dz * dz > reach * reach) continue;
-                float h = ground.Get(x, z);
+                float h = WorkHeight(x, z);
                 if (h < .12f) continue;
                 dx = x - a.x; dz = z - a.z;
                 float distance = Sqrt(dx * dx + dz * dz);
@@ -211,6 +222,10 @@ namespace LostDrive
                 SpiderWalking = true;
                 return;
             }
+            // The last centimetres of a trip can still be on the far side
+            // of a plot boundary. Drill and release bags at the chosen point.
+            if (!OwnsLand(a.tx,a.tz)) { a.hasTarget = false; return; }
+            a.x = a.tx; a.z = a.tz;
             float before = a.cycle;
             a.cycle += dt * speed / 4;
             if (before < .8f && a.cycle >= .8f && !YardObstacles.Blocked(this, a.x, a.z, .47f))
@@ -227,7 +242,7 @@ namespace LostDrive
                 if (a.fill >= BagVolume)
                 {
                     float x = a.x + .85f * Cos(a.yaw), z = a.z - .85f * Sin(a.yaw);
-                    if (YardObstacles.Blocked(this, x, z, .42f)) { x = a.x; z = a.z; }
+                    if (!OwnsLand(x,z) || YardObstacles.Blocked(this, x, z, .42f)) { x = a.x; z = a.z; }
                     Piece bag = Add("bag", x, z, 0, a.yaw);
                     bag.fromSpider = true;
                     a.fill -= BagVolume;
@@ -241,8 +256,8 @@ namespace LostDrive
         bool DroneCanTake(Piece item, Pos site, int weightLimit, float reach)
         {
             if (item == null || item.id == s.held || item.buried || item.kind == "disk" || item.kind == "clue" ||
-                item.id == s.stacker.target || Pos.Dist(item, site) > reach || Abs(item.vy) > .65f ||
-                item.vx * item.vx + item.vz * item.vz > 1 || ArmTargets(item.id)) return false;
+                item.id == s.stacker.target || HaulerTargets(item.id) || Pos.Dist(item, site) > reach || Abs(item.vy) > .65f ||
+                item.vx * item.vx + item.vz * item.vz > 1 || !OwnsLand(item) || ArmTargets(item.id)) return false;
             var size = sizes[item.kind];
             return size.weight <= weightLimit && size.price > 0 && !Conveyor.OverlapsAny(this, item, .05f);
         }

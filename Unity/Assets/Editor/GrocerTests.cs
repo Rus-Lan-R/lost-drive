@@ -29,6 +29,7 @@ namespace LostDrive
             Route();
             ChaseRunner();
             MeetCourier(roundTrip);
+            ExtendedRoute(roundTrip);
             LegacyOrder(roundTrip);
         }
 
@@ -170,6 +171,30 @@ namespace LostDrive
             g = new Game(73, roundTrip(g.s), g.ground.Save());
             g.TickCourier(CourierRoute.End);
             Check(g.CanOrder && g.FoodLeft == 4 && g.money == 0, "return or duplicate automatic handoff");
+        }
+
+        static void ExtendedRoute(Func<State, State> roundTrip)
+        {
+            var g=Yard(48);
+            g.s.found=true;
+            MoveTo(g,new Pos(30,Game.OriginalNorth+1));
+            Check(g.BuyFood(Mixed,true),"northern order");
+            g.TickCourier(1);
+            Check(g.s.foodTrip.bike.z>=Game.OriginalNorth,"used an unopened shortcut");
+            for(int id=Game.FirstExpansion;id<Game.Plots;id++)
+            {
+                g.s.income+=g.PlotPrice(id);
+                Check(g.BuyPlot(id),"extend yard during delivery");
+            }
+            MoveTo(g,new Pos(30,Game.NorthLimit+1));
+            g.TickCourier(CourierRoute.Outbound-1);
+            var t=g.s.foodTrip;
+            Check(t.arrived && t.bike.z>=g.North && Pos.Dist(t.bike,g.p)<2.6f &&
+                g.FoodLeft==4 && g.money==0,"courier missed the moving northern boundary");
+            g=new Game(73,roundTrip(g.s),g.ground.Save());
+            g.TickCourier(CourierRoute.End);
+            Check(g.CanOrder && Pos.Dist(g.s.foodTrip.bike,Game.Counter)<.05f && g.FoodLeft==4,
+                "courier stranded or order repeated after northern reload");
         }
 
         static void LegacyOrder(Func<State, State> roundTrip)

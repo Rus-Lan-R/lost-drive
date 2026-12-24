@@ -18,6 +18,7 @@ namespace LostDrive
         public static void Run(Func<State, State> roundTrip)
         {
             Clearance();
+            BuildingSites(roundTrip);
             Rotation(roundTrip);
             SmoothJoins();
             LinkedSections(roundTrip);
@@ -39,7 +40,7 @@ namespace LostDrive
             Check(Conveyor.Problem(g, start) == null, "default slot obstructed");
             Check(Conveyor.Connected(g, 0), "default belt must feed the bin");
 
-            foreach (var blocked in new[] { bin, pc, gate, pads[0], pads[1], pads[2], spots["house"],
+            foreach (var blocked in new[] { bin, pc, gate, pads[0], pads[1], pads[2],
                          new Pos(11, -3), new Pos(0, 24), new Pos(float.NaN, 1), null })
                 Check(!Conveyor.Move(g, blocked), "placed over an obstacle, steep terrain or boundary");
             var box = g.Add("box", at.x, at.z + Conveyor.HalfDepth + .1f);
@@ -77,6 +78,55 @@ namespace LostDrive
             g.s.bucket = 1;
             g.Dig(moved);
             Check(g.s.bucket == 1 && g.ground.Get(moved.x, moved.z) == 0, "loader buried the conveyor");
+        }
+
+        static void BuildingSites(Func<State, State> roundTrip)
+        {
+            int w = 1 + (int)(Ground.Width / Ground.Cell), h = 1 + (int)(Ground.Depth / Ground.Cell);
+            var state = BeltState(12000);
+            state.bonusXp = Progression.MaxXp;
+            var g = new Game(73, state, new float[w*h]);
+            var third = new Pos(-1.5f, -11.5f);
+            Check(g.Buy("conveyor") && g.Buy("home") && Conveyor.Problem(g, spots["house"]) == null &&
+                Conveyor.Problem(g, pc) == "Мешает постройка", "empty house site or permanent obstacle");
+            Check(Conveyor.Move(g, new Pos(-1.3f, -5.75f), 0, 1) && Conveyor.Move(g, third, 0, 2) &&
+                Conveyor.Connected(g, 2) && g.BuyArm(2), "third section and arm on future house site");
+
+            int money = g.money;
+            g = new Game(73, roundTrip(g.s), g.ground.Save());
+            Check(Conveyor.BlockingSection(g, "house") == 2 && !g.Buy("house") && !g.Has("house") &&
+                g.money == money && Pos.Dist(Conveyor.Position(g, 2), third) < .001f &&
+                Conveyor.Connected(g, 2) && g.ArmSection == 2, "house displaced a saved line or charged for failure");
+            var clear = new Pos(1.8f, -7.75f);
+            Check(Conveyor.BlockingSection(g, "house", 2, new Pos(.65f,-8.56f), 2) == 2 &&
+                Conveyor.BlockingSection(g, "house", 2, clear, 2) == -1 &&
+                Conveyor.BlockingSection(g, "house") == 2, "site preview missed edge contact or changed installed belt");
+            Check(Conveyor.Move(g, clear, 2, 2) && Conveyor.Connected(g, 2) &&
+                g.ArmSection == 2 && Conveyor.BlockingSection(g, "house") == -1 &&
+                g.Buy("house") && g.money == money - gear["house"].price, "house still blocked after moving belt");
+            Check(Conveyor.Problem(g, third, 0, 2) == "Мешает постройка · Свой дом" &&
+                !Conveyor.Move(g, third, 0, 2), "moved back through a built house");
+
+            // The diagonals share a bounding box, but only one clips the workshop corner.
+            var shop = spots["workshop"];
+            var corner = new Pos(shop.x + 3.4f, shop.z - 3);
+            Check(Conveyor.Move(g, corner, 1, 3, Conveyor.Local) &&
+                Conveyor.BlockingSection(g, "workshop") == 3 && !g.Buy("workshop"), "missed a diagonal rail");
+            Check(Conveyor.Move(g, corner, 7, 3) && Conveyor.BlockingSection(g, "workshop") == -1 &&
+                g.Buy("workshop") && Conveyor.Problem(g, corner, 7, 3) == null &&
+                !Conveyor.Move(g, corner, 1, 3), "workshop ignored the actual rail angle");
+
+            // On the initial terrain the far end of this site rises into a
+            // heap. The straight joint fits on the flat part before the slope.
+            var yard = new Game(9719);
+            yard.s.income = 12000;
+            yard.s.bonusXp = Progression.MaxXp;
+            Check(yard.Buy("conveyor") && yard.Buy("arm") &&
+                Conveyor.Move(yard, new Pos(-1.3f, -5.75f), 0, 1) &&
+                Conveyor.Problem(yard, third, 0, 2) == "Выровняй площадку лопатой" &&
+                Conveyor.TryDock(yard, 2, 1, 0, false, true, out var fit, out int turns) && turns == 0 &&
+                Conveyor.Move(yard, fit, turns, 2, 1) && Conveyor.Connected(yard, 2) && yard.ArmSection == 2 &&
+                Conveyor.BlockingSection(yard, "house") == 2, "straight joint on empty house site");
         }
 
         static void Clearance()

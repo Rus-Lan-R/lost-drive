@@ -21,9 +21,8 @@ namespace LostDrive
         // Persistent slot order. Vehicles have separate tanks, measured in litres.
         public static readonly string[] PoweredUnits = {
             "robot", "arm", "spider", "drone", "digbot", "stacker", "radar",
-            "loader", "excavator", "crane"
+            "loader", "excavator", "crane", "sortbot", "piler"
         };
-        public const int BatteryCount = 7;
         const int FirstArmSlot = 1;
         public const int WasteCapacity = 60;
         public int GridLimit => 300 + 150 * Bonus("charger");
@@ -50,7 +49,7 @@ namespace LostDrive
         // Extra batteries travel with their arms even when a belt is moved or stored.
         public int PowerSlots => PoweredUnits.Length + Max(0,ArmCount-1);
         public static string SlotId(int i) => i < PoweredUnits.Length ? PoweredUnits[i] : "arm";
-        public static bool FuelSlot(int i) => i >= BatteryCount && i < PoweredUnits.Length;
+        public static bool FuelSlot(int i) => i >= 0 && i < PoweredUnits.Length && Vehicle(PoweredUnits[i]);
         public static int SlotArm(int i) => i == FirstArmSlot ? 0 :
             i >= PoweredUnits.Length ? i-PoweredUnits.Length+1 : -1;
         public static int ArmSlot(int index) => index < 0 ? -1 : index == 0 ? FirstArmSlot : PoweredUnits.Length+index-1;

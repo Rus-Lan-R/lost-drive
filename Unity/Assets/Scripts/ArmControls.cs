@@ -69,7 +69,7 @@ namespace LostDrive
             {
                 float angle=i*(2*PI/steps);
                 float x=input.x+radius*Cos(angle),z=input.z+radius*Sin(angle);
-                if(Abs(x)>46||z< -50||z>24)continue;
+                if(Abs(x)>46||z<g.North||z>24)continue;
                 var pt=Project(new Vector3(x,g.ground.Get(x,z)+.09f,-z));
                 float d=i%7==0?8:5;
                 Box(new Rect(pt.x-d/2-1,pt.y-d/2-1,d+2,d+2),Shadow,6);

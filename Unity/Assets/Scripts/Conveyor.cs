@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using static UnityEngine.Mathf;
 using static LostDrive.Catalog;
@@ -11,7 +12,7 @@ namespace LostDrive
         public const float Port = HalfDepth - .05f;
         // The opening runs across the deck, with the final 80 cm at each
         // end reserved for the support frame and the descending ramp.
-        public const float Lift = 2.85f, Opening = 1.2f;
+        public const float Lift = 2.85f, Opening = 1.2f, DeckOffset = .94f;
         public static bool Raised(Game g, int index) => index == 0 ? g.s.conveyorRaised :
             index > 0 && index <= g.s.extensions.Count && g.s.extensions[index-1].raised;
         public static float Elevation(Game g, int index) => Raised(g,index) ? Lift : 0;
@@ -137,6 +138,33 @@ namespace LostDrive
             return true;
         }
 
+        // An empty construction site can carry belts until the building is
+        // bought. Use the same half-extents in both directions of the check.
+        static readonly Dictionary<string,(float width,float depth)> buildingSites = new()
+        {
+            {"home",(1.3f,.5f)}, {"sorter",(1.2f,1.2f)}, {"crusher",(1.2f,1.2f)},
+            {"house",(2.2f,1.7f)}, {"workshop",(2.2f,1.7f)}, {"fleet",(1.4f,3f)},
+            {"solar",(1.95f,1.3f)}, {"charger",(1.1f,.85f)},
+            {"fuelStation",(1.95f,1.35f)}, {"incinerator",(2.35f,1.65f)}
+        };
+
+        internal static (float width,float depth) SiteExtents(string id) => buildingSites[id];
+
+        public static int BlockingSection(Game g,string id,int editing=-1,Pos draft=null,int turns=0,
+            BeltSection[] group=null)
+        {
+            if (!buildingSites.TryGetValue(id,out var site)) return -1;
+            for (int i=0,n=Count(g);i<n;i++)
+            {
+                // Preview the same line the player will commit, including its branches.
+                var part=group?[i];
+                var belt=part!=null ? new Footprint(part,part.turns) :
+                    i==editing && draft!=null ? new Footprint(draft,turns) : new Footprint(Position(g,i),Turns(g,i));
+                if (belt.Intersects(spots[id],site.width,site.depth)) return i;
+            }
+            return -1;
+        }
+
         readonly struct Footprint
         {
             readonly Pos at;
@@ -152,8 +180,8 @@ namespace LostDrive
                 extentZ = Abs(s) * HalfWidth + Abs(c) * HalfDepth;
             }
 
-            public bool InsideYard => at != null && Abs(at.x) + extentX <= 46 &&
-                at.z - extentZ >= -50 && at.z + extentZ <= 24;
+            public bool InsideYard(Game g) => at != null && Abs(at.x) + extentX <= 46 &&
+                at.z - extentZ >= g.North && at.z + extentZ <= 24;
 
             public bool Overlaps(Pos center, float radius)
             {
@@ -176,13 +204,29 @@ namespace LostDrive
                 return dx*dx+dz*dz < radius*radius;
             }
 
-            bool Intersects(Pos building, float width, float depth)
+            public bool Intersects(Pos building, float width, float depth) =>
+                Intersects(building.x, building.z, width, depth);
+
+            bool Intersects(float centerX, float centerZ, float width, float depth)
             {
-                // Separating axes of both the reserved building and the rotated belt.
-                float x = building.x - at.x, z = building.z - at.z;
+                // Separating axes of the reserved rectangle and the rotated belt.
+                float x = centerX - at.x, z = centerZ - at.z;
                 return Abs(x) < extentX + width && Abs(z) < extentZ + depth &&
                     Abs(c*x + s*z) < HalfWidth + Abs(c)*width + Abs(s)*depth &&
                     Abs(c*z - s*x) < HalfDepth + Abs(s)*width + Abs(c)*depth;
+            }
+
+            public bool OnOwnedLand(Game g)
+            {
+                // A diagonal rail can clip a locked plot even with all four
+                // corners in the two neighbouring plots.
+                for (int id = 0; id < Game.Plots; id++)
+                {
+                    if (g.OwnsPlot(id)) continue;
+                    var plot = Game.PlotBounds(id);
+                    if (Intersects(plot.center.x, plot.center.y, plot.width*.5f, plot.height*.5f)) return false;
+                }
+                return true;
             }
 
             public bool Intersects(Footprint other)
@@ -198,16 +242,18 @@ namespace LostDrive
                     Abs(other.c*x + other.s*z) < width && Abs(other.c*z - other.s*x) < depth;
             }
 
-            public bool Occupied() =>
-                Intersects(Game.Grocer, 2.85f, 2.18f) || Intersects(Game.Counter, 2, .85f) ||
-                Intersects(trailer, 3.25f, 1.9f) || Intersects(pc, .9f, .8f) ||
-                Intersects(Game.Bed, 1.12f, .54f) || Intersects(bin, 1.9f, 1.8f) || Intersects(YardObstacles.WestFence, 1, 1.4f) ||
-                Intersects(YardObstacles.EastFence, 1, 1.4f) || Intersects(spots["home"], 1.3f, .5f) ||
-                Intersects(spots["sorter"], 1.2f, 1.2f) || Intersects(spots["crusher"], 1.2f, 1.2f) ||
-                Intersects(spots["house"], 2.2f, 1.7f) || Intersects(spots["workshop"], 2.2f, 1.7f) ||
-                Intersects(spots["fleet"], 1.4f, 3f) ||
-                Intersects(spots["solar"], 1.95f, 1.3f) || Intersects(spots["charger"], 1.1f, .85f) ||
-                Intersects(spots["fuelStation"], 1.95f, 1.35f) || Intersects(spots["incinerator"], 2.35f, 1.65f);
+            public string BuildingProblem(Game g)
+            {
+                if (Intersects(Game.Grocer, 2.85f, 2.18f) || Intersects(Game.Counter, 2, .85f) ||
+                    Intersects(trailer, 3.25f, 1.9f) || Intersects(pc, .9f, .8f) ||
+                    Intersects(Game.Bed, 1.12f, .54f) || Intersects(bin, 1.9f, 1.8f) ||
+                    Intersects(YardObstacles.WestFence, 1, 1.4f) || Intersects(YardObstacles.EastFence, 1, 1.4f))
+                    return "Мешает постройка";
+                foreach (var site in buildingSites)
+                    if (Intersects(spots[site.Key],site.Value.width,site.Value.depth) && g.Has(site.Key))
+                        return "Мешает постройка · " + gear[site.Key].name;
+                return null;
+            }
 
             public bool Level(Ground ground)
             {
@@ -243,23 +289,26 @@ namespace LostDrive
         public static Pos Position(Game g, int index = 0)
         {
             if (index > 0) return g.s.extensions[index - 1];
-            return g.s.hasConveyorPosition && new Footprint(g.s.conveyor, Turns(g)).InsideYard ?
+            return g.s.hasConveyorPosition && new Footprint(g.s.conveyor, Turns(g)).InsideYard(g) ?
                 g.s.conveyor : spots["conveyor"];
         }
 
         public static bool Overlaps(Pos at, Pos center, float radius, int turns = 0) =>
             new Footprint(at, turns).Overlaps(center, radius);
 
-        public static bool OverlapsAny(Game g, Pos point, float radius)
+        public static bool OverlapsAny(Game g, Pos point, float radius) =>
+            OverlappingSection(g,point,radius) >= 0;
+
+        internal static int OverlappingSection(Game g, Pos point, float radius)
         {
             float reach = HalfWidth + HalfDepth + Abs(radius);
             for (int i = 0, n = Count(g); i < n; i++)
             {
                 var at = Position(g, i);
                 if (Abs(point.x - at.x) > reach || Abs(point.z - at.z) > reach) continue;
-                if (Overlaps(at, point, radius, Turns(g, i))) return true;
+                if (Overlaps(at, point, radius, Turns(g, i))) return i;
             }
-            return false;
+            return -1;
         }
 
         // The player cannot walk out of a construction preview. Warn before
@@ -295,7 +344,8 @@ namespace LostDrive
             if (count == 0 && !g.Has("conveyor")) return "Сначала купи конвейер";
             if (index < 0 || index > count) return "Выбери секцию";
             var belt = new Footprint(at, turns);
-            if (!belt.InsideYard) return "Выбери место внутри ограды";
+            if (!belt.InsideYard(g)) return "Выбери место внутри ограды";
+            if (!belt.OnOwnedLand(g)) return "Сначала купи участок на карте";
             for (int i = 0; i < count; i++)
             {
                 if (i == index) continue;
@@ -306,11 +356,14 @@ namespace LostDrive
                     return "Мешает секция №" + (i + 1);
             }
             if (belt.Overlaps(g.Saucer, Game.SaucerRadius)) return "Здесь лежит летающая тарелка";
-            if (belt.Occupied()) return "Здесь постройка или место под неё";
+            var building = belt.BuildingProblem(g);
+            if (building != null) return building;
             var trip=g.s.foodTrip;
             if(trip.riding&&belt.Overlaps(trip.bike,.83f))return "Сейчас здесь едет курьер";
             foreach (var pad in pads)
                 if (belt.Overlaps(pad, 3.5f)) return "Оставь место для разгрузки";
+            if (g.s.hasTrip && g.s.trip.pad < 0 && !g.Tipped && belt.Overlaps(g.s.trip.site, 3.5f))
+                return "Оставь место для разгрузки";
             if (!belt.Level(g.ground)) return "Выровняй площадку лопатой";
             if (belt.BlocksTraffic()) return "Здесь проезд грузовика";
             foreach (var piece in g.s.items)
@@ -433,7 +486,9 @@ namespace LostDrive
             if (index < count && parent != -1 && parent != Receiver(g,index)) return false;
             bool high = raised ?? Raised(g,index);
             if (Problem(g, at, turns, index, high) != null) return false;
-            int arm = index < count && !SamePose(g,index,at,turns,high) ? g.ArmAt(index) : -1;
+            bool moving = index < count && !SamePose(g,index,at,turns,high);
+            if (moving) g.ground.ReleaseBelt(Position(g,index));
+            int arm = moving ? g.ArmAt(index) : -1;
             if (index == 0)
             {
                 g.s.conveyor = new Pos(at.x, at.z);

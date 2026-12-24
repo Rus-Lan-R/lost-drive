@@ -76,7 +76,7 @@ namespace LostDrive
             book.Init(caches.Length);
             if(book.scattered)return;
             book.scattered=true;
-            if(s.heroDisk<=0 || s.serial<s.heroDisk)return;
+            if((s.heroDisk<=0 && book.starter==0) || s.serial<s.heroDisk)return;
 
             // In v1 yards the starter disk was always the 15th prop. It can
             // already be in the backpack, or may have been checked long ago.

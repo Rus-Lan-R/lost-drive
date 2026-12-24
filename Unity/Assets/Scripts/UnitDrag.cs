@@ -100,10 +100,12 @@ namespace LostDrive
             bool inside=ui.x>=0 && ui.x<=W && ui.y>=0 && ui.y<=H;
             bool clear=inside && g.CanWorkAt(nextSite);
             canDrop=clear && (unit!="digbot" && unit!="stacker" || routeEnd!=null);
-            dropHint=!clear?"Здесь нельзя поставить робота":
+            dropHint=inside && !g.OwnsLand(nextSite)?"Сначала купи участок на карте":
+                !clear?"Здесь нельзя поставить робота":
                 !canDrop?unit=="stacker"?"Нужен проезд к ленте":"Нет места для кучи":
                 unit=="drone" && s.drone.Loaded?"Сменит зону после доставки":
-                unit=="digbot"?"Отпусти · метка показывает кучу":"Отпусти, чтобы поставить";
+                unit=="sortbot"?"Выбери место для трёх куч":
+                unit=="digbot"||unit=="piler"?"Отпусти · метка показывает кучу":"Отпусти, чтобы поставить";
             if(!released)return;
 
             // Direct release confirms the move. Do not change the saved order
@@ -121,8 +123,8 @@ namespace LostDrive
         {
             if(!Paint)return;
             Color color=canDrop?tint:Rose;
-            SiteMarker(color,nextSite,routeEnd,true);
-            string hint=Game.Metres(g.ZoneRadius(unit,nextSize))+"  ·  "+dropHint;
+            SiteMarker(color,nextSite,routeEnd,true,canDrop);
+            string hint=ZoneExtent(unit,nextSize)+"  ·  "+dropHint;
             float w=Min(386,W-24);
             var r=new Rect((W-w)/2,GroundPin(nextSite).y<H*.4f?H-58:12,w,45);
             Card(r,Panel,14);

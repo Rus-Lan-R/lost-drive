@@ -48,7 +48,7 @@ namespace LostDrive
             var site=g.WorkSite(id);
             SetPreview(site??g.UnitPosition(id));
             nextSize=g.ZoneSize(id);
-            roam=site==null;
+            roam=id=="robot"&&site==null;
         }
 
         void SetPreview(Pos at)
@@ -68,6 +68,7 @@ namespace LostDrive
         {
             if(zoneSaved)return Stopped(unit)?"Сохранено. Робот пока выключен.":"Зона сохранена. Можно выбрать другого робота.";
             if(roam)return "Собирает по всей свалке. Нажми на карту, чтобы ограничить зону.";
+            if(!g.OwnsLand(nextSite))return "Сначала купи участок на карте";
             if(!valid)return "Место занято. Выбери свободную точку на карте.";
             if(!canReachBelt)return "До подключённой ленты нет проезда в пределах "+Game.Metres(g.StackerReach)+".";
             return unit switch {
@@ -76,15 +77,14 @@ namespace LostDrive
                 "drone"=>s.drone.Loaded?"Сначала доставит груз, потом полетит в новую зону.":"Забирает лом в круге и доставляет на ленту или в приёмку.",
                 "radar"=>"Ищет закопанные диски и улики внутри круга.",
                 "spider"=>"Бурит в круге. Мешки можно вывозить дроном.",
+                "sortbot" or "piler"=>ToolGuide.Hint(unit,mobile),
                 _=>"Собирает и продаёт мелкий лом внутри круга."
             };
         }
 
-        void ZoneSelectors(Rect strip)
+        void ZoneSelectors(Rect strip,int count)
         {
-            int count=0;
-            foreach(string id in machines)if(g.Has(id))count++;
-            float gap=6,span=(strip.width-gap*(count-1))/count;
+            float gap=count>6?4:6,span=(strip.width-gap*(count-1))/count;
             float x=strip.x;
             foreach(string id in machines)
             {
@@ -100,7 +100,8 @@ namespace LostDrive
                 if(withName)
                 {
                     string label=shortNames[System.Array.IndexOf(machines,id)];
-                    Text(new Rect(px+d+4,tile.y,tile.xMax-px-d-7,tile.height),label,14,active?tint:Cream,true);
+                    float width=tile.xMax-px-d-7;
+                    Text(new Rect(px+d+4,tile.y,width,tile.height),label,FitTitle(label,width,14),active?tint:Cream,true);
                 }
                 else Box(new Rect(tile.center.x-8,tile.yMax-4,16,3),tint,2);
                 if(Hit(tile)&&!active){sounds.Play("click");SelectZone(id);}
@@ -114,14 +115,14 @@ namespace LostDrive
         {
             Pos at=unit=="digbot"?routeEnd:nextSite;
             float radius=g.ZoneRadius(unit,nextSize);
-            float size=Min(32,row.height-6);
+            float size=Min(Min(32,row.height-6),(row.width-142)/(machines.Length-1)-5);
             float end=row.xMax-9;
             Box(row,Rgb(0x213b40),10);
             int count=0;
             for(int i=machines.Length-1;i>=0;i--)
             {
                 var id=machines[i];
-                if(id==unit||!g.Has(id))continue;
+                if(id==unit||!g.Has(id)||WholeYard(id,g.ZoneSize(id)))continue;
                 Pos center=id=="digbot"?g.UnitPosition(id):g.WorkSite(id);
                 if(center==null||Pos.Dist(center,at)>radius+g.ZoneRadius(id,g.ZoneSize(id)))continue;
                 end-=size;
@@ -153,7 +154,7 @@ namespace LostDrive
                 Text(new Rect(x,card.y+card.height*.47f,w,card.height*.45f),stats,FitTitle(stats,w,15),Faint);
                 r.yMin=card.yMax+1;
             }
-            if(valid&&canReachBelt&&!roam&&r.height>=77)
+            if(valid&&canReachBelt&&!roam&&!WholeYard(unit,nextSize)&&r.height>=77)
             {
                 float line=Clamp(r.height*.42f,32,46);
                 Neighbours(new Rect(r.x,r.yMax-line-3,r.width,line));
@@ -188,7 +189,8 @@ namespace LostDrive
                 var cell=new Rect(r.x+(third+gap)*i,choices,third,button);
                 bool active=!roam&&nextSize==i;
                 Box(cell,active?tint:Tile,10);
-                Center(cell,Game.Metres(g.ZoneRadius(unit,i)),16,active?Ink:Cream);
+                string extent=ZoneExtent(unit,i);
+                Center(cell,extent,FitTitle(extent,third-6,16),active?Ink:Cream);
                 if(Hit(cell))
                 {
                     sounds.Play("click");
@@ -198,7 +200,7 @@ namespace LostDrive
                 }
             }
 
-            bool useBelt=byBelt!=null&&(unit=="stacker"||unit=="digbot"||unit=="drone");
+            bool useBelt=byBelt!=null&&(unit=="stacker"||unit=="digbot"||unit=="drone"||Game.IsHauler(unit));
             bool usePartner=byPartner!=null;
             int n=1+(useBelt?1:0)+(usePartner?1:0)+(unit=="robot"?1:0);
             float slot=(w-gap*(n-1))/n;
@@ -215,7 +217,7 @@ namespace LostDrive
             if(usePartner)
             {
                 string other=unit switch {
-                    "stacker"=>"К ковшу","digbot"=>"К укладчику",
+                    "stacker"=>"К ковшу","digbot" or "piler"=>"К укладчику",
                     "spider"=>g.Has("drone")?"К дрону":"К радару",_=>"К пауку"
                 };
                 if(Button(Next(),other,null,false,true,size))SetPreview(byPartner);
@@ -261,16 +263,22 @@ namespace LostDrive
             if(Button(new Rect(frame.xMax-pad-39,frame.y+header*.5f-19,39,38),"","close")){CloseZones();return;}
 
             float tabs=low?45:Min(61,h*.096f);
-            float mw=wide?Min(inner*.574f,h*1.2f):Min(inner,(h-tabs-2*gap-269)*1.2f);
-            float mh=mw/1.2f;
+            float ratio=yardMap.Aspect();
+            int count=0;
+            foreach(string id in machines)if(g.Has(id))count++;
+            // Leave room for 40-pixel targets when the complete fleet is owned.
+            float mapLimit=Min(inner*.574f,inner-gap-(44*count-4));
+            float mw=wide?Min(mapLimit,h*ratio):Min(inner,(h-tabs-2*gap-269)*ratio);
+            float mh=mw/ratio;
             var map=new Rect(wide?x:x+(inner-mw)/2,wide?y+(h-mh)/2:y+tabs+gap,mw,mh);
             float right=wide?map.xMax+gap:x;
             var strip=new Rect(right,y,x+inner-right,tabs);
-            ZoneSelectors(strip);
+            ZoneSelectors(strip,count);
             float bottom=wide?strip.yMax+gap:map.yMax+gap;
             bool valid=roam||g.CanWorkAt(nextSite);
             Box(Inset(map,-3),Edge,4);
-            Pos point=yardMap.Draw(map,body,valid:valid&&canReachBelt,site:nextSite,unit:unit,zoneSize:roam?-1:nextSize,routeEnd:routeEnd);
+            Pos point=yardMap.Draw(map,body,valid:valid&&canReachBelt,site:nextSite,unit:unit,
+                zoneSize:roam||WholeYard(unit,nextSize)?-1:nextSize,routeEnd:routeEnd);
             if(point!=null){SetPreview(point);return;}
             ZoneControls(new Rect(right,bottom,strip.width,y+h-bottom),valid);
         }

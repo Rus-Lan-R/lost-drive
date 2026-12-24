@@ -9,8 +9,8 @@ namespace LostDrive
     // after terrain edits or a new lead, independently of the moving markers.
     public sealed class YardMap : IDisposable
     {
-        const int Width = 612, Height = 510, PixelsPerMetre = 6;
-        const float Left = -51, Top = -54.5f;
+        const int PixelsPerMetre = 6, Across = 102, Width = Across * PixelsPerMetre;
+        const float Left = -51, NorthMargin = 4.5f, Bottom = 30.5f;
         static readonly Color32 Ink = Rgb(0x372d30), Cream = Rgb(0xfff4d5), Teal = Rgb(0x136d65);
         static readonly Color32 PlayerGold = Rgb(0xffc238), Clue = Rgb(0xffe059), Blue = Rgb(0x2678c8);
         static readonly Color32 Red = Rgb(0xd7402c), Closed = Rgb(0x6e6358);
@@ -26,22 +26,32 @@ namespace LostDrive
             alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, clipping = TextClipping.Clip
         };
         readonly GUIContent content = new GUIContent();
-        Texture2D relief, pointer, rangeDisc;
+        Texture2D relief, pointer, rangeDisc, plotCheck;
         readonly Texture2D[] unitIcons = new Texture2D[Game.ZoneUnits.Length];
         readonly Vector2[] pins = new Vector2[Game.ZoneUnits.Length];
+        readonly Vector2[] sortPiles = new Vector2[3];
         readonly List<Rect> occupied = new List<Rect>(32);
         public string ClickedUnit { get; private set; }
+        public bool ClickedGround => hit == null;
         Color32[] pixels;
         int revision = -1;
         float radius = -1;
         string hint;
         Rect frame;
         float scale;
+        int north;
+        float Top => north - NorthMargin;
         bool paint;
         Vector2 mouse;
         Pos hit;
 
         public YardMap(Game g) { game = g; }
+        // A purchase preview extends the drawing and hit test only. All other
+        // maps, including robot zones, stop at the current fence.
+        int North(bool buying) => buying && game.VisiblePlots > Game.FirstExpansion
+            ? Mathf.RoundToInt(Game.PlotBounds(game.VisiblePlots - 1).yMin) : game.North;
+        public float Aspect(bool buying = false) => Across / (Bottom + NorthMargin - North(buying));
+
         PhraseBook phrases;
         public void SetPhrases(PhraseBook book)=>phrases=book;
 
@@ -60,26 +70,31 @@ namespace LostDrive
 
         void Bake()
         {
+            // Cache only the terrain that exists. Previewing land for sale
+            // doesn't rebuild the texture or sample beyond the active grid.
+            int fence = game.North;
+            int height = Mathf.RoundToInt((Bottom + NorthMargin - fence)*PixelsPerMetre);
             float nextRadius = game.s.found ? 0 : game.radius;
-            if (revision == game.ground.revision && radius == nextRadius && relief) return;
+            if (revision == game.ground.revision && radius == nextRadius && relief && relief.height == height) return;
             revision = game.ground.revision;
             radius = nextRadius;
             hint = "Поиск · " + radius.ToString("0.#").Replace('.',',') + " м";
             Pos area = radius > 0 ? game.circle : null;
-            if (!relief)
+            if (!relief || relief.height != height)
             {
-                relief = new Texture2D(Width, Height, TextureFormat.RGBA32, false) {
+                if (relief) UnityEngine.Object.Destroy(relief);
+                relief = new Texture2D(Width, height, TextureFormat.RGBA32, false) {
                     name = "Yard contours", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
                 };
-                pixels = new Color32[Width * Height];
+                pixels = new Color32[Width * height];
             }
 
             uint noise = 193;
-            for (int j = 0; j < Height; j++)
+            for (int j = 0; j < height; j++)
             {
-                float z = Top + j / (float)PixelsPerMetre;
+                float z = fence - NorthMargin + j / (float)PixelsPerMetre;
                 float road = Ground.RoadCentre(z);
-                int index = (Height - 1 - j) * Width;
+                int index = (height - 1 - j) * Width;
                 for (int i = 0; i < Width; i++)
                 {
                     float x = Left + i / (float)PixelsPerMetre;
@@ -91,8 +106,8 @@ namespace LostDrive
                     noise = unchecked(noise * 1664525u + 1013904223u);
                     float tone = ((noise >> 24) - 128f) * .06f - slope * 55;
                     if (level > 0 && h - (int)h < .082f) tone -= 27;
-                    if ((i - 6) % 60 == 0 || (j - 27) % 60 == 0) tone -= 16;
-                    if (x < -46 || x > 46 || z < -50 || z > 24)
+                    if ((i - 6) % 60 == 0 || (j - 27 + fence*PixelsPerMetre) % 60 == 0) tone -= 16;
+                    if (x < -46 || x > 46 || z < fence || z > 24)
                         tone -= (i + j) % 9 < 3 ? 53 : 37;
                     color = new Color32(Channel(color.r + tone), Channel(color.g + tone), Channel(color.b + tone), 255);
                     if (area != null)
@@ -184,7 +199,11 @@ namespace LostDrive
 
         void Callout(Pos p, string name, float x, float y, Color32 color)
         {
-            Vector2 pin = Point(p), centre = Local(x, y);
+            // Callout offsets use four units per metre in the original yard.
+            // Keep a readable row spacing when the full map gets taller.
+            Vector2 pin = Point(p);
+            const float originalDepth = Bottom + NorthMargin - Game.OriginalNorth;
+            var centre = new Vector2(frame.x + x*scale/4, frame.yMax - (originalDepth-y/4)*Mathf.Max(3,scale));
             Line(pin, centre, 2.8f, Ink);
             Line(pin, centre, 1, Cream);
             Dot(pin, scale + 1.6f, Ink);
@@ -238,7 +257,7 @@ namespace LostDrive
             }
             foreach (var item in game.s.items)
             {
-                if (item.kind != "clue" || item.buried || !game.Lit(item)) continue;
+                if (item.kind != "clue" || item.buried || !game.OwnsLand(item) || !game.Lit(item)) continue;
                 var p = Point(item);
                 occupied.Add(Box(p, 2*r, 2*r));
                 Dot(p, r + 1, Ink); Dot(p, r, Clue);
@@ -333,7 +352,7 @@ namespace LostDrive
                 // A translated tree can extend beyond the yard. Keep the
                 // invalid preview on the map without changing any positions.
                 if (pose.moving && !valid)
-                    at = new Pos(Mathf.Clamp(at.x,-46,46),Mathf.Clamp(at.z,-50,24));
+                    at = new Pos(Mathf.Clamp(at.x,-46,46),Mathf.Clamp(at.z,game.North,24));
                 ref var node=ref routes[i];
                 node.moving=pose.moving;
                 node.turns=pose.turns;
@@ -455,8 +474,11 @@ namespace LostDrive
         public static Color32 ZoneColor(string id) => id switch {
             "digbot" => Rgb(0xff993c), "stacker" => Rgb(0x65bdff),
             "spider" => Rgb(0xffdc53), "drone" => Running,
-            "radar" => Rgb(0xd3abff), "robot" => Rgb(0xff9082), _ => Cream
+            "radar" => Rgb(0xd3abff), "robot" => Rgb(0xff9082),
+            "sortbot" => Rgb(0x42e8e4), "piler" => Rgb(0xffb43f), _ => Cream
         };
+
+        public static Color32 PileColor(int group) => group==0 ? Running : group==1 ? Rgb(0x80bcff) : PlayerGold;
 
         // A single tinted sprite covers every radius. Clip its UVs to the map
         // so a large area at the yard edge never bleeds into the controls.
@@ -493,7 +515,7 @@ namespace LostDrive
             GUI.color = Color.white;
         }
 
-        // Reserve the same rectangles on repaint and on click. Six machines can
+        // Reserve the same rectangles on repaint and on click. Several machines can
         // share a legacy site; give each a separate pin and a line to its anchor.
         Vector2 PinLocation(Vector2 anchor, float r, bool selected)
         {
@@ -537,11 +559,12 @@ namespace LostDrive
             float r = Mathf.Clamp(scale*2.65f, 11, 14);
             if (plan) r -= 1;
             var color = valid ? ZoneColor(unit) : Rgb(0xff5651);
+            bool sorting = valid && unit=="sortbot";
             Vector2 anchor = default;
             if (active >= 0)
             {
                 anchor = Point(site);
-                if(zoneSize>=0) Range(unit=="digbot" ? Point(other) : anchor, game.ZoneRadius(unit,zoneSize)*scale, color);
+                if(zoneSize>=0) Range(unit=="digbot" && other!=null ? Point(other) : anchor, game.ZoneRadius(unit,zoneSize)*scale, color);
                 if (other != null)
                 {
                     var dest = Point(other);
@@ -550,6 +573,12 @@ namespace LostDrive
                     occupied.Add(Box(dest,10,10));
                 }
                 occupied.Add(Box(anchor,14,14));
+                if (sorting)
+                    for (int i=0; i<sortPiles.Length; i++)
+                    {
+                        sortPiles[i]=Point(Game.SortPile(site,i));
+                        occupied.Add(Box(sortPiles[i],10,10));
+                    }
                 pins[active] = PinLocation(anchor,r+5,true);
                 Line(anchor,pins[active],4,Ink); Line(anchor,pins[active],2,color);
             }
@@ -583,7 +612,18 @@ namespace LostDrive
             }
             if (active < 0) return;
             Pin(active,r+5,color,true);
-            float marker = valid ? Mathf.Clamp(game.ZoneRadius(unit,zoneSize)*scale*.40f,3,6) : 6;
+            if (sorting)
+            {
+                float dot=Mathf.Clamp(scale,2.5f,4.5f);
+                Dot(anchor,dot,Ink); Dot(anchor,dot*.63f,Cream);
+                for (int i=0; i<sortPiles.Length; i++)
+                {
+                    Dot(sortPiles[i],dot+1,Ink);
+                    Dot(sortPiles[i],dot,PileColor(i));
+                }
+                return;
+            }
+            float marker = valid && zoneSize>=0 ? Mathf.Clamp(game.ZoneRadius(unit,zoneSize)*scale*.40f,3,6) : 6;
             Dot(anchor,marker,Ink); Dot(anchor,marker*.70f,valid ? Cream : color);
             if (valid) Dot(anchor,marker*.33f,Ink);
             else
@@ -593,36 +633,121 @@ namespace LostDrive
             }
         }
 
+        void PriceTag(Rect plot, int id, bool selected)
+        {
+            int size = text.fontSize;
+            float room = plot.width - 8;
+            string price = Cash(game.PlotPrice(id));
+            // Northern strips have space for a name. On the narrow side
+            // lots, keep the full price readable on a portrait phone.
+            content.text = id >= Game.FirstExpansion ? phrases.Get(Game.PlotName(id))+"  ·  "+price : price;
+            if (text.CalcSize(content).x + 8 > room) content.text = price.Replace(" ", "");
+            while (text.fontSize > 9 && text.CalcSize(content).x + 4 > room) text.fontSize--;
+            var tag = Box(plot.center, Mathf.Min(room,text.CalcSize(content).x + 10), text.fontSize + 8);
+            bool ready = game.CanBuyPlot(id);
+            if (selected) Fill(Box(plot.center,tag.width+4,tag.height+4), Cream, 7);
+            Fill(tag, ready ? PlayerGold : Ink, 5);
+            Letter(tag, content.text, ready ? Ink : PlayerGold);
+            text.fontSize = size;
+        }
+
+        // Plot ownership changes independently of the terrain. Overlay it on
+        // every map, keeping detailed pins out of the purchase view.
+        void Land(int selected)
+        {
+            if (!paint) return;
+            bool buying = selected >= 0;
+            if (buying && !plotCheck) plotCheck = Resources.Load<Texture2D>("Icons/check");
+            int count = game.VisiblePlots;
+            for (int i = 0; i < count; i++)
+            {
+                bool owned = game.OwnsPlot(i);
+                var plot = Game.PlotBounds(i);
+                // Buying a distant plot moves the fence past any intervening
+                // land. Keep those unowned gaps on the navigation map.
+                if (plot.yMin < north || (!buying && owned)) continue;
+                var r = new Rect(frame.x + (plot.x - Left)*scale, frame.y + (plot.y - Top)*scale,
+                    plot.width*scale, plot.height*scale);
+                var color = owned ? Running : PlayerGold;
+                if (plot.yMin < game.North)
+                {
+                    Fill(r, Rgb(0x74532e));
+                    if (plot.yMax == game.North)
+                        for (float x = r.x; x + 2*scale < r.xMax; x += 4*scale)
+                            Fill(new Rect(x, r.yMax-5, 2*scale, 2), PlayerGold);
+                }
+                else Fill(r, owned ? new Color32(5,111,95,55) : new Color32(245,168,32,83));
+                float w = i == selected ? 3 : 1;
+                var edge = i == selected ? Cream : color;
+                Fill(new Rect(r.x, r.y, r.width, w), edge);
+                Fill(new Rect(r.x, r.yMax-w, r.width, w), edge);
+                Fill(new Rect(r.x, r.y, w, r.height), edge);
+                Fill(new Rect(r.xMax-w, r.y, w, r.height), edge);
+                if (!buying) continue;
+                if (!owned)
+                {
+                    PriceTag(r, i, i == selected);
+                    continue;
+                }
+                var at = r.center;
+                float radius = Mathf.Min(Mathf.Clamp(scale*3, 11, 14), Mathf.Min(r.width,r.height)/2-4);
+                if (i == selected) Dot(at, radius+4, Cream);
+                Dot(at, radius+1, color);
+                Dot(at, radius-1, Teal);
+                GUI.DrawTexture(Box(at, radius*1.12f, radius*1.12f),plotCheck,ScaleMode.ScaleToFit);
+            }
+        }
+
         public Pos Draw(Rect rect, Font font, Pos preview = null, int previewTurns = 0, bool valid = true, int index = 0, Pos site = null, string unit = null, int parent = -1, int zoneSize = 2, Pos routeEnd = null, bool raised = false,
-                        BeltSection[] group = null, int reconnect = -1, int outletIndex = -1)
+                        BeltSection[] group = null, int reconnect = -1, int outletIndex = -1, int selectedPlot = -1)
         {
             ClickedUnit = null;
             bool moving = preview != null;
             if (rect.width <= 0 || rect.height <= 0) return null;
-            frame = rect;
-            scale = rect.width / 102f;
+            north = North(selectedPlot >= 0);
+            float depth = Bottom - Top;
+            scale = Mathf.Min(rect.width/Across,rect.height/depth);
+            frame = Box(rect.center, Across*scale, depth*scale);
             mouse = Event.current.mousePosition;
-            bool clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none);
+            bool clicked = GUI.Button(frame, GUIContent.none, GUIStyle.none);
             paint = Event.current.type == EventType.Repaint;
             if (!paint && !clicked) return null;
 
             var old = GUI.color;
             GUI.color = Color.white;
             text.font = font;
-            text.fontSize = Mathf.Clamp(Mathf.RoundToInt(rect.width / 30), 10, 16);
+            text.fontSize = Mathf.Clamp(Mathf.RoundToInt(frame.width / 30), 10, 16);
             hit = null;
             occupied.Clear();
             Bake();
-            if (paint) GUI.DrawTexture(rect, relief);
-            Vector2 north = Local(374, 30);
-            occupied.Add(Box(north,10*scale,10*scale));
-            Dot(north, scale * 5, Ink);
-            Letter(Box(north - Vector2.up * (2 * scale), 28, 24), "С", Cream);
-            if (paint) GUI.DrawTexture(Box(north + Vector2.up * (1.6f * scale), 4 * scale, 4 * scale), Arrow());
-            Label("10 м", Local(363, 63), Ink, Cream);
-            Line(Local(343, 79), Local(383, 79), 3, Ink);
-            Line(Local(343, 75), Local(343, 82), 2, Ink);
-            Line(Local(383, 75), Local(383, 82), 2, Ink);
+            if (paint)
+            {
+                var terrain = frame;
+                terrain.yMin += (game.North - north)*scale;
+                if (terrain.yMin > frame.yMin)
+                    Fill(new Rect(frame.x, frame.y, frame.width, terrain.yMin-frame.yMin), Ink);
+                GUI.DrawTexture(terrain, relief);
+            }
+            Land(selectedPlot);
+            if (selectedPlot >= 0)
+            {
+                GUI.color = old;
+                return clicked ? Destination() : null;
+            }
+            float compass = Mathf.Max(3,scale);
+            var arrow = new Vector2(frame.xMax-8.5f*compass,frame.y+7.5f*compass);
+            occupied.Add(Box(arrow,10*compass,10*compass));
+            Dot(arrow, compass*5, Ink);
+            Letter(Box(arrow - Vector2.up * (2*compass), 28, 24), "С", Cream);
+            if (paint) GUI.DrawTexture(Box(arrow + Vector2.up * (1.6f*compass),4*compass,4*compass),Arrow());
+            var tick = new Vector2(frame.xMax-11.25f*compass,frame.y+19.75f*compass);
+            Label("10 м",tick-Vector2.up*(4*compass),Ink,Cream);
+            Line(tick-Vector2.right*(5*scale),tick+Vector2.right*(5*scale),3,Ink);
+            for (int side=-1;side<=1;side+=2)
+            {
+                var end=tick+Vector2.right*(side*5*scale);
+                Line(end-Vector2.up*compass,end+Vector2.up*(.75f*compass),2,Ink);
+            }
             Conveyors(preview, previewTurns, valid, index, parent, raised, group, reconnect, outletIndex);
             if (site != null)
             {
@@ -649,7 +774,8 @@ namespace LostDrive
             bool west = area != null && area.x < -10 && area.z > -18 && area.z < 11;
             bool south = area != null && area.x > 10 && area.z > 8;
             if (area != null) Label(hint, Local(area.x < 0 ? 270 : 82, 26), Clue, Ink, area);
-            float hub = west ? 53 : 106;
+            bool narrow = scale < 3;
+            float hub = west ? 53 : narrow ? 113 : 106;
             // Leave the shop pin visible when the waypoint and rider are on it.
             Callout(Game.Counter,"Продукты",96,312,Teal);
             Callout(Game.Bed, "Кровать", hub, 154, Ink);
@@ -658,9 +784,9 @@ namespace LostDrive
             Callout(gate, "Ворота", hub, 238, Ink);
             Callout(pads[0], padNames[0], south ? 234 : 300, south ? 243 : 259, Teal);
             Callout(pads[1], padNames[1], 78, 272, Teal);
-            Callout(pads[2], padNames[2], south ? 178 : 314, south ? 316 : 300, game.Has("lot") ? Teal : Closed);
+            Callout(pads[2], padNames[2], south ? 178 : narrow ? 327 : 314, south ? 316 : 300, game.Has("lot") ? Teal : Closed);
             if(game.Has("charger")||game.Has("fuelStation"))
-                Callout(Game.PowerYard,"Энергия",south?259:219,309,Teal);
+                Callout(Game.PowerYard,"Энергия",south?259:narrow?207:219,309,Teal);
             SaucerPin();
             Markers();
             var signal = game.RadarSignal;
@@ -681,7 +807,7 @@ namespace LostDrive
         {
             float x = hit != null ? hit.x : (mouse.x - frame.x) / scale + Left;
             float z = hit != null ? hit.z : (mouse.y - frame.y) / scale + Top;
-            return new Pos(Mathf.Clamp(x, -46, 46), Mathf.Clamp(z, -50, 24));
+            return new Pos(Mathf.Clamp(x, -46, 46), Mathf.Clamp(z, north, 24));
         }
     }
 }

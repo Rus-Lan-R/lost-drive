@@ -13,15 +13,12 @@ namespace LostDrive
         public readonly Ground ground;
         public Action<string, string, Pos> notify;
         public Action<Pos, float> dust;
+        public Action<float, float, float, float, float> slide;
+        int lastPhysicsRevision;
         public float swing, cooldown;
         public readonly Locomotion motion = new Locomotion();
         public float robotClock, alertClock, detectorClock;
 
-        private static readonly Pos[] sectors = {
-            new Pos(-35,-18), new Pos(-28,-37), new Pos(-16,-45), new Pos(7,-36),
-            new Pos(30,-37), new Pos(29,-23), new Pos(36,3), new Pos(24,17),
-            new Pos(-22,-6), new Pos(12,-18)
-        };
         private static readonly string[] salvage = {
             "tire", "tv", "box", "bag", "barrel", "washer", "fridge", "sofa", "car", "can", "wire", "bottle"
         };
@@ -41,10 +38,12 @@ namespace LostDrive
             s.extensions ??= new List<BeltSection>();
             s.loads ??= new List<BeltLoad>();
             ground = new Ground(s.seed, heights);
+            PrepareLand(saved == null);
             if (saved == null) PlaceAll();
             PrepareGrocer();
             PrepareYard();
             PrepareSaucer();
+            if (heights != null) ground.WakePlotEdges();
             PrepareCoins();
             PrepareArms();
             PreparePower();
@@ -120,7 +119,7 @@ namespace LostDrive
         public int day => 1 + Mathf.FloorToInt((seconds + s.restTime + 165f) / 480f);
         public float hour => ((seconds + s.restTime) / 20f + 8.25f) % 24f;
         public int price => Mathf.RoundToInt(66170 + 4200 * Mathf.Sin(seconds * .032f) + 1400 * Mathf.Cos(seconds * .18f));
-        public Piece target => ById(s.heroDisk);
+        public Piece target => s.heroDisk == 0 ? null : ById(s.heroDisk);
         public bool pending => s.drives.Count > 0;
         public float reach => s.tool == "crane" ? 3.3f + Bonus("crane") : Vehicle(s.tool) ? 3.3f : 1.8f;
         public float SwingTime => Has("gloves") ? .28f / (1 + .15f * Bonus("gloves")) : .46f;
@@ -138,12 +137,12 @@ namespace LostDrive
         {
             get
             {
-                if (Has("scanner") && target is Piece original) return original;
+                if (Has("scanner") && !s.found && s.heroDisk != 0) return target;
                 Piece best = null;
                 float range = 18 + 6 * Bonus("detector");
                 foreach (Piece b in s.items)
                 {
-                    if (b.kind != "disk") continue;
+                    if (b.kind != "disk" || !OwnsLand(b)) continue;
                     float d = Pos.Dist(p, b);
                     if (d < range) { range = d; best = b; }
                 }
@@ -155,6 +154,7 @@ namespace LostDrive
         {
             get
             {
+                if (s.heroDisk == 0 || s.found || s.drives.Contains(s.heroDisk)) return 0;
                 int baseRange = Has("witness") ? 7 : Has("photo") ? 12 : Has("log") ? 19 : 24;
                 if (baseRange == 24 && s.clues == 0) return 0;
                 float area = Mathf.Max(2, baseRange - Mathf.Min(3, s.clues) * 2);
@@ -206,13 +206,9 @@ namespace LostDrive
 
         private void PlaceAll()
         {
-            // Decide the real disk's location before any player input.
-            Pos center = sectors[(int)(Next() * sectors.Length)];
-            float x = center.x + Next() * 4 - 2;
-            float z = center.z + Next() * 4 - 2;
-            s.origin = new Pos(x, z);
-            s.heroDisk = Add("disk", x, z, Mathf.Max(.15f, ground.Get(x, z) - .25f)).id;
-
+            // Keep the tutorial wallet at its original ID. The wallet.dat disk
+            // is created only on the fourth purchase, in the plot picked then.
+            Add("wire", 12, 7, .35f);
             Add("car", 8.0f, -2.05f, .72f, -.78f);
             Add("fridge", 10.8f, -.8f, .4f, -.55f);
             Add("washer", 7.1f, 2, .23f, -.42f);
@@ -229,7 +225,7 @@ namespace LostDrive
             s.coins.starter = Add("disk", 4.4f, -1, .47f).id;
             Add("clue", 6.8f, 1.18f, .95f);
             Add("clue", -9, -14, 1.2f);
-            Add("clue", x + 1, z + .6f, 1.5f);
+            Add("clue", 24, 17, 1.5f);
 
             for (int i = 0; i < 520; i++)
             {
@@ -237,14 +233,7 @@ namespace LostDrive
                 float h = ground.Get(px, pz);
                 if (h < .5f || px * px + pz * pz < 100) continue;
                 string k = i % 9 == 0 ? "disk" : salvage[(int)(Next() * salvage.Length)];
-                float r = sizes[k].radius;
-                bool blocked = false;
-                foreach (Piece other in s.items)
-                {
-                    float dx = other.x - px, dz = other.z - pz, gap = sizes[other.kind].radius + r;
-                    if (dx * dx + dz * dz < gap * gap) { blocked = true; break; }
-                }
-                if (blocked) continue;
+                if (Occupied(px,pz,sizes[k].radius)) continue;
                 float cover = k == "disk" ? Next() * h * .85f :
                     Heavy(k) ? .32f + Next() * .8f : Next() > .55f ? Next() * h * .7f : .14f;
                 Add(k, px, pz, Mathf.Min(h - .05f, cover));
@@ -256,11 +245,22 @@ namespace LostDrive
             }
         }
 
+        bool Occupied(float x,float z,float radius)
+        {
+            foreach (Piece other in s.items)
+            {
+                float dx=other.x-x, dz=other.z-z, gap=sizes[other.kind].radius+radius;
+                if (dx*dx+dz*dz < gap*gap) return true;
+            }
+            return false;
+        }
+
         public bool Buy(string id)
         {
             if (id == "arm") return BuyArm();
             if (!gear.TryGetValue(id, out var g) || Has(id) || LevelLocked(id) || g.price > money) return false;
             if (!string.IsNullOrEmpty(g.req) && !Has(g.req)) return false;
+            if (Conveyor.BlockingSection(this,id) >= 0) return false;
             s.cost += g.price;
             s.upgrades.Add(id);
             if (id == "charger") s.power.grid = 180;
@@ -278,6 +278,7 @@ namespace LostDrive
             if (id != "shovel" && !Has(id)) return;
             if (Vehicle(id) && !FuelAvailable(id)) return;
             if (s.held != 0) Drop(false);
+            if (s.held != 0) return;
             s.tool = id;
             if (id == "loader") notify?.Invoke(s.bucket > 0 ? "Сначала выгрузи старый ковш" :
                 "Собирай кучу на ходу. Остановись, чтобы оставить её", "click", null);
@@ -320,7 +321,8 @@ namespace LostDrive
             else if (b.kind == "clue")
             {
                 s.clues++;
-                notify?.Invoke("Вещь из дома! Область поиска отмечена на карте.", "find", b);
+                notify?.Invoke(s.heroDisk == 0 ? PendingLead :
+                    "Вещь из дома! Область поиска отмечена на карте.", "find", b);
             }
             else
             {
@@ -351,7 +353,7 @@ namespace LostDrive
             CoinReceipt = null;
             s.drives.Remove(id);
             s.checkedIds.Add(id);
-            if (s.heroDisk == id)
+            if (s.heroDisk != 0 && s.heroDisk == id)
             {
                 s.found = true;
                 notify?.Invoke("Диск найден!", "win", null);
@@ -384,7 +386,7 @@ namespace LostDrive
         {
             // Reject distant props before looking up their dimensions. The
             // final check still uses distance to the item's edge.
-            if (b.buried || b.id == s.held || Mathf.Abs(b.x-p.x) > extent || Mathf.Abs(b.z-p.z) > extent)
+            if (b.buried || b.id == s.held || Mathf.Abs(b.x-p.x) > extent || Mathf.Abs(b.z-p.z) > extent || !OwnsLand(b))
                 return float.PositiveInfinity;
             var info = sizes[b.kind];
             return info.weight > 0 ? Pos.Dist(b,p) - info.radius : float.PositiveInfinity;
@@ -406,7 +408,7 @@ namespace LostDrive
 
         public bool CanCarry(Piece b)
         {
-            if (b == null) return false;
+            if (!OwnsLand(b)) return false;
             int mass = sizes[b.kind].weight;
             return mass > 0 && mass <= (s.tool == "crane" ? 4 : Has("gloves") ? 2 : 1);
         }
@@ -414,6 +416,7 @@ namespace LostDrive
         public void Hold(Piece b)
         {
             if (!CanCarry(b) || s.held != 0 || b.buried || !s.items.Contains(b)) return;
+            b.pile = 0;
             s.held = b.id;
             b.vx = b.vz = b.vy = 0;
         }
@@ -427,6 +430,12 @@ namespace LostDrive
                 LoadBelt(false);
                 return;
             }
+            if (!OwnsLand(b))
+            {
+                if (!OwnsLand(p)) { Tip("Сначала купи участок на карте"); return; }
+                b.x=p.x;
+                b.z=p.z;
+            }
             s.held = 0;
             b.vx = Mathf.Sin(p.yaw) * 4;
             b.vz = Mathf.Cos(p.yaw) * 4;
@@ -436,7 +445,7 @@ namespace LostDrive
 
         public void OpenPiece(Piece b)
         {
-            if (b == null || b.buried || (b.kind != "box" && b.kind != "bag") || !s.items.Contains(b)) return;
+            if (!OwnsLand(b) || b.buried || (b.kind != "box" && b.kind != "bag") || !s.items.Contains(b)) return;
             Remove(b);
             for (int i = 0; i < 4; i++)
             {
@@ -450,7 +459,7 @@ namespace LostDrive
 
         public void BreakPiece(Piece b)
         {
-            if (b == null || b.buried || sizes[b.kind].weight == 0 || !s.items.Contains(b)) return;
+            if (!OwnsLand(b) || b.buried || sizes[b.kind].weight == 0 || !s.items.Contains(b)) return;
             if (!Has("cutter") && b.kind != "tv") return;
             int amount = Economy.Sale(s, b.kind, true);
             Remove(b);
@@ -474,6 +483,12 @@ namespace LostDrive
             string tool = s.tool;
             // Only a bucket still full in a pre-blade save needs the old dump action.
             if (tool == "loader" && s.bucket <= 0) return;
+            if (tool == "loader" ? !OwnsLand(aim.x, aim.z, DigRadius) :
+                tool != "detector" && tool != "cutter" && tool != "crane" && !OwnsLand(aim))
+            {
+                Tip("Сначала купи участок на карте");
+                return;
+            }
             if (Vehicle(tool))
             {
                 if (!FuelAvailable(tool)) { LeaveVehicle(); return; }
@@ -574,6 +589,16 @@ namespace LostDrive
             return false;
         }
 
+        // A locked find stays with its parcel as its support rises or falls.
+        // Keep buried quest items hidden until the player has permission to dig.
+        bool SettleLocked(Piece b)
+        {
+            if (OwnsLand(b)) return false;
+            float surface = ground.Get(b.x,b.z);
+            b.y = b.buried ? Mathf.Min(b.y,surface) : surface;
+            return true;
+        }
+
         private void PhysicsStep(float dt)
         {
             nearby.Clear();
@@ -589,7 +614,7 @@ namespace LostDrive
                 {
                     float gap = s.tool == "crane" ? 2 : 1.05f;
                     b.x = Mathf.Clamp(p.x + Mathf.Sin(p.yaw) * gap, -46, 46);
-                    b.z = Mathf.Clamp(p.z + Mathf.Cos(p.yaw) * gap, -50, 24);
+                    b.z = Mathf.Clamp(p.z + Mathf.Cos(p.yaw) * gap, North, 24);
                     b.y = p.y - motion.sink + (s.tool == "crane" ? 2.9f : .79f);
                     continue;
                 }
@@ -601,11 +626,15 @@ namespace LostDrive
                 if (distance2 > 169 && b.vx == 0 && b.vz == 0 && b.vy == 0)
                 {
                     // Distant machines still expose the items in the patch they dig.
-                    if ((scoops.Count == 0 || !NearScoop(b)) &&
+                    if (!ground.ChangedSince(b.x,b.z,lastPhysicsRevision) &&
+                        (scoops.Count == 0 || !NearScoop(b)) &&
                         (!digbotDigging || Mathf.Abs(b.x-s.digbot.sx)>3.2f || Mathf.Abs(b.z-s.digbot.sz)>3.2f) &&
                         (!stackerDigging || Mathf.Abs(b.x-s.stacker.x)>3.2f || Mathf.Abs(b.z-s.stacker.z)>3.2f) &&
                         (!spiderDigging || Mathf.Abs(b.x-s.spider.x)>3.2f || Mathf.Abs(b.z-s.spider.z)>3.2f)) continue;
                 }
+                // Unpurchased salvage cannot roll, be pushed, or be pulled by
+                // a magnet across the boundary. The player can survey the land.
+                if (SettleLocked(b)) continue;
                 float y = ground.Get(b.x, b.z);
                 var size = sizes[b.kind];
                 bool pushable = !loader && size.weight < 3;
@@ -624,7 +653,7 @@ namespace LostDrive
                 // Catch a thrown or pushed object before the magnet can pull it back.
                 if (!protectedItem && b.vy <= 0 && b.y <= y + 1.15f && CatchOnBelt(b, size.radius)) continue;
                 float d = Mathf.Sqrt(distance2);
-                if (size.weight == 0 && (!loader || protectedItem) && d < magnetRange && b.y <= p.y + 2.1f && (protectedItem || weight < capacity))
+                if (size.weight == 0 && (!loader || protectedItem) && d < magnetRange && b.y <= p.y + 2.1f && (protectedItem || weight < capacity) && OwnsLand(p))
                 {
                     if (d < .52f)
                     {
@@ -632,6 +661,7 @@ namespace LostDrive
                         continue;
                     }
                     float attraction = Mathf.Min(1, dt * 8);
+                    if (!OwnsLand(b.x+dx*attraction,b.z+dz*attraction)) continue;
                     b.x += dx * attraction;
                     b.z += dz * attraction;
                     b.y += (p.y + .65f - b.y) * Mathf.Min(1, dt * 10.8f);
@@ -648,7 +678,7 @@ namespace LostDrive
                         dust?.Invoke(b, .45f);
                     }
                     else b.vy = 0;
-                    if (!protectedItem && !b.fromSpider)
+                    if (!protectedItem && !b.fromSpider && b.pile == 0)
                     {
                         float sx = (ground.Get(b.x - .28f, b.z) - ground.Get(b.x + .28f, b.z)) / .56f;
                         float sz = (ground.Get(b.x, b.z - .28f) - ground.Get(b.x, b.z + .28f)) / .56f;
@@ -665,6 +695,7 @@ namespace LostDrive
                 }
                 else b.vy -= dt * 13;
 
+                float oldX = b.x, oldZ = b.z;
                 if (pushable && size.weight > 0 && d < size.radius + .4f && Mathf.Abs(b.y - p.y) < 1.9f)
                 {
                     if (d < .001f) { dx = 1; dz = 0; d = 1; }
@@ -680,13 +711,18 @@ namespace LostDrive
                 if (Mathf.Abs(b.vx) < .01f) b.vx = 0;
                 if (Mathf.Abs(b.vz) < .01f) b.vz = 0;
                 b.x = Mathf.Clamp(b.x + b.vx * dt, -45.9f, 45.9f);
-                b.z = Mathf.Clamp(b.z + b.vz * dt, -49.9f, 23.9f);
+                b.z = Mathf.Clamp(b.z + b.vz * dt, North + .1f, 23.9f);
+                if (!OwnsLand(b))
+                {
+                    b.x = oldX; b.z = oldZ;
+                    b.vx = b.vz = 0;
+                }
                 b.y = Mathf.Max(b.y + b.vy * dt, ground.Get(b.x, b.z));
                 // A thrown item or a rolling tyre must not disappear inside the hull.
                 if (Mathf.Abs(b.x - Saucer.x) < 5 && Mathf.Abs(b.z - Saucer.z) < 5)
                 {
                     var xy = new Vector2(b.x,b.z);
-                    if (YardObstacles.PushSaucer(this,ref xy,size.radius))
+                    if (YardObstacles.PushSaucer(this,ref xy,size.radius) && OwnsLand(xy.x,xy.y))
                     {
                         b.x = xy.x; b.z = xy.y;
                         b.y = Mathf.Max(b.y, ground.Get(b.x,b.z));
@@ -695,6 +731,7 @@ namespace LostDrive
                 if (tire) b.roll += (b.vz * Mathf.Cos(b.yaw) + b.vx * Mathf.Sin(b.yaw)) * dt / .44f;
                 if (size.weight > 0 && d < 10) nearby.Add((b, size.radius, size.weight));
             }
+            lastPhysicsRevision = ground.revision;
             // Reuse per-item dimensions across all collision pairs. Positions
             // must stay live because each contact can move both objects.
             for (int i = 0; i < nearby.Count; i++)
@@ -705,7 +742,7 @@ namespace LostDrive
             }
         }
 
-        private static void Separate((Piece item, float radius, int weight) sa,
+        private void Separate((Piece item, float radius, int weight) sa,
                                      (Piece item, float radius, int weight) sb)
         {
             Piece a = sa.item, b = sb.item;
@@ -718,10 +755,16 @@ namespace LostDrive
             dx *= k;
             dz *= k;
             float w = (float)sb.weight / (sa.weight + sb.weight);
-            a.x += dx * w;
-            a.z += dz * w;
-            b.x -= dx * (1 - w);
-            b.z -= dz * (1 - w);
+            if (OwnsLand(a.x+dx*w,a.z+dz*w))
+            {
+                a.x += dx * w;
+                a.z += dz * w;
+            }
+            if (OwnsLand(b.x-dx*(1-w),b.z-dz*(1-w)))
+            {
+                b.x -= dx * (1 - w);
+                b.z -= dz * (1 - w);
+            }
             a.vx += dx * w * 2;
             a.vz += dz * w * 2;
             b.vx -= dx * (1 - w) * 2;
@@ -744,11 +787,11 @@ namespace LostDrive
             float nearest = float.PositiveInfinity;
             foreach (Piece b in s.items)
             {
-                if (b.buried || b.id == s.held) continue;
+                if (b.buried || b.id == s.held || !OwnsLand(b)) continue;
                 if (b.kind != "can" && b.kind != "wire" && b.kind != "bottle" &&
                     b.kind != "bag" && b.kind != "box") continue;
                 if (area!=null && Pos.Dist(area,b)>range) continue;
-                if (b.id==s.drone.target || b.id==s.stacker.target) continue;
+                if (b.id==s.drone.target || b.id==s.stacker.target || HaulerTargets(b.id)) continue;
                 float dx = b.x - r.x, dz = b.z - r.z;
                 float d2 = dx * dx + dz * dz;
                 if (d2 < nearest) { best = b; nearest = d2; }

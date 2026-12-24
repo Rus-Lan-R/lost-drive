@@ -129,7 +129,7 @@ namespace LostDrive
                 for(int i=0;i<count&&!rebuild;i++)
                 {
                     var at=line[i].center;
-                    rebuild=Abs(at.y-(g.ground.Get(at.x,-at.z)+.94f+Conveyor.Elevation(g,i)))>.001f;
+                    rebuild=Abs(at.y-(g.ground.Get(at.x,-at.z)+Conveyor.DeckOffset+Conveyor.Elevation(g,i)))>.001f;
                 }
                 if(rebuild)DrawLine();
                 lineRevision=g.ground.revision;
@@ -189,9 +189,9 @@ namespace LostDrive
                 belt.redirected=editing && belt.receiver!=Conveyor.Receiver(g,i,parent) && Conveyor.HasOutlet(g,i);
                 belt.intake=input;
                 belt.outlet=output;
-                belt.input=input.At(y+.94f);
-                belt.output=output.At(y+.94f);
-                belt.center=at.At(y+.94f);
+                belt.input=input.At(y+Conveyor.DeckOffset);
+                belt.output=output.At(y+Conveyor.DeckOffset);
+                belt.center=at.At(y+Conveyor.DeckOffset);
                 belt.forward=(belt.output-belt.center).normalized;
             }
             bool ready=valid;

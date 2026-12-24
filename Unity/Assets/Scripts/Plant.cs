@@ -21,7 +21,7 @@ namespace LostDrive
             {
                 if (s.radar.off || !PowerReady("radar") || s.radar.signal == 0) return null;
                 var b = ById(s.radar.signal);
-                return b != null && b.buried && (b.kind == "disk" || b.kind == "clue") ? b : null;
+                return b != null && b.buried && (b.kind == "disk" || b.kind == "clue") && OwnsLand(b) ? b : null;
             }
         }
 
@@ -40,7 +40,7 @@ namespace LostDrive
             {
                 if (!b.buried || b.id == s.held || (b.kind != "disk" && b.kind != "clue")) continue;
                 float distance = Pos.Dist(center,b);
-                if (distance > nearest) continue;
+                if (distance > nearest || !OwnsLand(b)) continue;
                 radar.signal = b.id;
                 nearest = distance;
             }
@@ -68,7 +68,7 @@ namespace LostDrive
                     float x = dx * Cos(angle) - dz * Sin(angle), z = dx * Sin(angle) + dz * Cos(angle);
                     var site = new Pos(input.x + 2.75f*x, input.y + 2.75f*z);
                     if (!CanWorkAt(site) || YardObstacles.Blocked(this, site.x, site.z, 1.3f)) continue;
-                    float score = Min(2, ground.Get(site.x + x * 3, site.z + z * 3)) -
+                    float score = Min(2, WorkHeight(site.x + x * 3, site.z + z * 3)) -
                         ground.Get(site.x, site.z) - Abs(side) * .45f;
                     if (score > best) { best = score; result = site; }
                 }
@@ -95,10 +95,10 @@ namespace LostDrive
                 float a = start + i * PI / 8;
                 float dx = Cos(a), dz = Sin(a);
                 float x = site.x + 2.65f * dx, z = site.z + 2.65f * dz;
-                if (YardObstacles.Blocked(this, x, z, .9f) ||
+                if (!OwnsLand(x,z) || YardObstacles.Blocked(this, x, z, .9f) ||
                     YardObstacles.Blocked(this, x - dx * 1.3f, z - dz * 1.3f, .45f)) continue;
                 if (!excavator && Abs(s.digbot.x - x) < 2 && Abs(s.digbot.z - z) < 2) continue;
-                float score = excavator ? Min(3, ground.Get(x + 2.5f*dx, z + 2.5f*dz)) -
+                float score = excavator ? Min(3, WorkHeight(x + 2.5f*dx, z + 2.5f*dz)) -
                     ground.Get(x,z) * .47f : -ground.Get(x, z);
                 if (score <= best) continue;
                 best = score;

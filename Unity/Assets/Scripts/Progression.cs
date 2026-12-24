@@ -25,9 +25,9 @@ namespace LostDrive
             new Stage(0,   "Новичок",        "shovel","bag","gloves","torch"),
             new Stage(12,  "Сборщик",        "magnet","cart","boots","log","beam"),
             new Stage(55,  "Искатель",       "cutter","detector","photo","flood","lot"),
-            new Stage(145, "Механик",        "conveyor","loader","fuelStation","home","workshop"),
+            new Stage(145, "Механик",        "conveyor","loader","fuelStation","home","workshop","piler"),
             new Stage(310, "Оператор",       "arm","robot","charger","radar","sorter","witness"),
-            new Stage(600, "Инженер",        "stacker","drone","solar","dispatcher","excavator","towers"),
+            new Stage(600, "Инженер",        "stacker","drone","solar","dispatcher","excavator","towers","sortbot"),
             new Stage(1050,"Промышленник",   "spider","digbot","crane","crusher","incinerator","portable"),
             new Stage(1750,"Хозяин свалки",  "scanner","fleet","house")
         };

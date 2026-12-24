@@ -61,7 +61,7 @@ namespace LostDrive
                 .Replace("__LOADER__",Asset(".loader.js")).Replace("__FRAMEWORK__",Asset(".framework.js"))
                 .Replace("__DATA__",Asset(".data")).Replace("__WASM__",Asset(".wasm"));
             File.WriteAllText(output+"/index.html",template);
-            foreach (string file in new[] { "onepager.html", "onepager.pdf", "yard.png" })
+            foreach (string file in new[] { "onepager.html", "onepager.pdf", "yard.png", "privacy.html" })
                 File.Copy("../public/"+file,output+"/"+file,true);
             Debug.Log("LOST DRIVE | Web player complete: "+Path.GetFullPath(output));
         }

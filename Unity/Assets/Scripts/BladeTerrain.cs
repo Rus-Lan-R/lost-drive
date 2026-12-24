@@ -46,11 +46,11 @@ namespace LostDrive
             float cx = frontX + fx * 1.12f, cz = frontZ + fz * 1.12f;
             sites.Clear();
             int x0 = CeilToInt((cx - radius - MinX) / Cell), x1 = FloorToInt((cx + radius - MinX) / Cell);
-            int z0 = CeilToInt((cz - radius - MinZ) / Cell), z1 = FloorToInt((cz + radius - MinZ) / Cell);
+            int z0 = CeilToInt((cz - radius - StartZ) / Cell), z1 = FloorToInt((cz + radius - StartZ) / Cell);
             for (int j = z0; j <= z1; j++)
             for (int i = x0; i <= x1; i++)
             {
-                float x = MinX + i * Cell, z = MinZ + j * Cell;
+                float x = MinX + i * Cell, z = StartZ + j * Cell;
                 float dx = x - cx, dz = z - cz;
                 float weight = 1 - (dx * dx + dz * dz) / (radius * radius);
                 float lead = (x - frontX) * fx + (z - frontZ) * fz;
@@ -59,7 +59,7 @@ namespace LostDrive
                 weight *= weight * Clamp01((lead - .4f) / Cell);
                 total += weight;
                 int k = j * Nx + i;
-                if (i < 0 || j < 0 || i >= Nx || j >= Nz ||
+                if (i < 0 || j < 0 || i >= Nx || j >= Nz || !Owned(k) ||
                     YardObstacles.Blocked(g, x, z, HalfCell) ||
                     YardObstacles.Blocked(g, (x + frontX) * .5f, (z + frontZ) * .5f, HalfCell)) continue;
                 float room = Min(3.6f, PileLimit - UnderBlade(k));
@@ -116,8 +116,8 @@ namespace LostDrive
             float rz = Abs(fz) * (distance + HalfCell) + Abs(fx) * (width + HalfCell);
             int x0 = Max(0, CeilToInt((frontX - rx - MinX) / Cell));
             int x1 = Min(Nx - 1, FloorToInt((frontX + rx - MinX) / Cell));
-            int z0 = Max(0, CeilToInt((frontZ - rz - MinZ) / Cell));
-            int z1 = Min(Nz - 1, FloorToInt((frontZ + rz - MinZ) / Cell));
+            int z0 = Max(0, CeilToInt((frontZ - rz - StartZ) / Cell));
+            int z1 = Min(Nz - 1, FloorToInt((frontZ + rz - StartZ) / Cell));
             float fresh = 0;
             for (int j = z0; j <= z1; j++)
             for (int i = x0; i <= x1; i++)
@@ -125,14 +125,14 @@ namespace LostDrive
                 int k = j * Nx + i;
                 float height = UnderBlade(k);
                 if (height <= 0) continue;
-                float x = MinX + i * Cell, z = MinZ + j * Cell;
+                float x = MinX + i * Cell, z = StartZ + j * Cell;
                 float dx = x - frontX, dz = z - frontZ;
                 float forward = dx * fx + dz * fz, across = dx * fz - dz * fx;
                 // Integrate just the part of this sample crossed since the last
                 // position. A full pass cuts one blade depth at any frame rate.
                 float swept = Min(0, forward + HalfCell) - Max(-distance, forward - HalfCell);
                 float side = Clamp01((width + HalfCell - Abs(across)) / Cell);
-                if (swept <= 0 || side <= 0 || YardObstacles.Blocked(g, x, z, HalfCell)) continue;
+                if (swept <= 0 || side <= 0 || !Owned(k) || YardObstacles.Blocked(g, x, z, HalfCell)) continue;
                 float cut = Min(height, depth * side * swept / Cell);
                 cuts.Add((k, cut));
                 fresh += cut;

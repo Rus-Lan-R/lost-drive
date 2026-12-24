@@ -101,6 +101,7 @@ namespace LostDrive
             bool owned=level>0,max=level==4,active=s.tool==id;
             bool gated=!owned&&g.LevelLocked(id), prerequisite=!owned&&NeedsProduct(id);
             bool locked=gated||prerequisite;
+            int blocking=owned||locked ? -1 : Conveyor.BlockingSection(g,id);
             bool select=owned&&!active&&Array.IndexOf(tools,id)>=0;
             bool place=owned&&(id=="conveyor"||id=="arm");
             bool improve=owned&&!place&&!select;
@@ -140,6 +141,7 @@ namespace LostDrive
                     "Рук "+g.ArmCount+" · "+(free<0?"покупка в запас":"вход №"+(free+1));
             }
             if(prerequisite)line="Сначала «"+gear[gear[id].req].name+"»";
+            if(blocking>=0)line="Мешает секция №"+(blocking+1)+"  ·  "+Cash(gear[id].price);
             int bodySize=tall?17:r.width<200?13:15;
             var caption=new Rect(title.x,title.yMax-2,labelW,action.y-title.yMax-3);
             if(Paint)
@@ -160,7 +162,7 @@ namespace LostDrive
                     Icon("upgrade",Max(caption.x,caption.center.x-(textW+prefix)/2),caption.center.y-7,14);
                     caption.xMin+=prefix;
                 }
-                Text(caption,line,bodySize,owned?Mint:Faint,false,TextAnchor.MiddleCenter,true);
+                Text(caption,line,bodySize,blocking>=0?Rose:owned?Mint:Faint,false,TextAnchor.MiddleCenter,true);
             }
 
             if(Hit(new Rect(r.x,r.y,r.width,action.y-r.y)))
@@ -171,6 +173,13 @@ namespace LostDrive
                 return true;
             }
             int price=owned?(max?0:path.prices[level]):gear[id].price;
+            if(blocking>=0)
+            {
+                string move="Перенести секцию №"+(blocking+1);
+                if(!Button(action,move,size:FitTitle(move,action.width-8,size)))return false;
+                StartPlacement(blocking,clearSite:id);
+                return true;
+            }
             bool can=!locked&&g.money>=price;
             if(owned && id=="arm")
             {
@@ -229,12 +238,13 @@ namespace LostDrive
             var item=gear[id];
             bool gated=g.LevelLocked(id), prerequisite=NeedsProduct(id);
             bool locked=gated||prerequisite,can=g.money>=item.price;
+            int blocking=locked ? -1 : Conveyor.BlockingSection(g,id);
             bool slim=SlimShop;
             float w=slim?width:width*.50f-18;
             var art=Row(0,slim?Min(186,h*.28f):h,0,slim?width:width*.46f);
             Card(art,ShopBody,16);
             Stamp(art,locked?54:50,Color.white,496,240);
-            string hint=ToolGuide.Hint(id,mobile);
+            string hint=ToolGuide.Hint(id,mobile,s.heroDisk!=0);
             if(string.IsNullOrEmpty(hint))ProductArt(id,Inset(art,slim?6:22));
             else
             {
@@ -275,16 +285,20 @@ namespace LostDrive
                     FitTitle(path.names[rank],w-156,size),Cream);
                 Text(new Rect(x+w-75,r.y,65,r.height),Cash(path.prices[rank]),size-1,Faint,true,TextAnchor.MiddleRight);
             }
-            string status=gated?"Нужен уровень "+Progression.RequiredLevel(id)+
+            string status=blocking>=0?"Мешает секция №"+(blocking+1):
+                gated?"Нужен уровень "+Progression.RequiredLevel(id)+
                 (prerequisite?" и «"+gear[item.req].name+"»":"  ·  Сейчас "+g.PlayerLevel):
                 prerequisite?"Сначала купи «"+gear[item.req].name+"»":can?
                 "Останется "+Cash(g.money-item.price):"Не хватает "+Cash(item.price-g.money);
-            Text(new Rect(x,bottom-101,w,42),status,FitTitle(status,w,slim?15:17),locked||!can?Rose:Mint,true);
+            Text(new Rect(x,bottom-101,w,42),status,FitTitle(status,w,slim?15:17),blocking>=0||locked||!can?Rose:Mint,true);
             float back=slim?86:100;
             if(Button(new Rect(x,bottom-48,back,48),"Назад")){shopInfo=null;return;}
-            string action=gated?"Как открыть":prerequisite?"К нужному товару":"Купить   "+Cash(item.price);
-            if(Button(new Rect(x+back+9,bottom-48,w-back-9,48),action,null,true,locked||can,slim?15:16))
+            string action=blocking>=0?"Перенести секцию №"+(blocking+1):
+                gated?"Как открыть":prerequisite?"К нужному товару":"Купить   "+Cash(item.price);
+            var button=new Rect(x+back+9,bottom-48,w-back-9,48);
+            if(Button(button,action,null,true,blocking>=0||locked||can,FitTitle(action,button.width-8,slim?15:16)))
             {
+                if(blocking>=0){StartPlacement(blocking,clearSite:id);return;}
                 if(gated){OpenProgress(id);return;}
                 shopInfo=null;
                 if(prerequisite){FocusShop(item.req);shopInfo=item.req;}

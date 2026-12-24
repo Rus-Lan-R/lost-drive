@@ -5,8 +5,8 @@ namespace LostDrive
 {
     public static class LineOverview
     {
-        // Keep even a diagonal across the yard inside the picking ray's depth range.
-        public const float Pitch = 80;
+        // Keep the full 180 m diagonal of an expanded yard within the 13–60 m picking range.
+        public const float Pitch = 83;
 
         public static bool TryFit(Ground ground, BeltSection[] parts, float yaw, float w, float h,
                                   out Vector3 focus, out float size)
@@ -64,7 +64,7 @@ namespace LostDrive
             if (!LineOverview.TryFit(g.ground,parts,angle,w,h,out var focus,out var size)) return;
             // Constrain the pan anchor only, so the first scroll cannot jump
             // when the framing offset puts the camera beyond the fence.
-            var at = PlacementPan.Constrain(new Vector2(focus.x,-focus.z));
+            var at = PlacementPan.Constrain(new Vector2(focus.x,-focus.z),g.North);
             center = new Vector3(at.x,focus.y,-at.y);
             var rot = Quaternion.Euler(LineOverview.Pitch,angle,0);
             cam.orthographicSize = size;

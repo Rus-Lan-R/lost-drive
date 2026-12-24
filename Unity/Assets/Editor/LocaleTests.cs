@@ -23,6 +23,12 @@ namespace LostDrive
                     if(string.IsNullOrEmpty(label)||sourceText.IsMatch(label))throw new Exception("Untranslated: "+text+" => "+label);
                 }
                 foreach(string line in table.Split('\n'))if(line.Length>0)Check(line.Split('\t')[0]);
+                foreach(var item in Catalog.goods)
+                {
+                    // Pickup and dig notifications use lowercase names after the count.
+                    Check("+1 "+item.name.ToLowerInvariant());
+                    Check("+3 "+item.name.ToLowerInvariant());
+                }
                 foreach(var item in UpgradePath.All)
                     for(int level=1;level<=3;level++)Check(item.effect(level));
                 foreach(var zone in new[]{"северо-восток","северо-запад","юго-восток","юго-запад"})
@@ -31,6 +37,9 @@ namespace LostDrive
                 Check("В пути  ·  15 с");
                 Check("Радиус 4,3 м");
                 Check("Секция 12 / 14");
+                Check("Мешает постройка · Свой дом");
+                Check("Перенести секцию №3");
+                Check("Мешает секция №3");
                 Check("День 1\nОтдых и еда");
                 Check("Диски  12");
                 Check("Монеты  3/6");
@@ -38,6 +47,28 @@ namespace LostDrive
                 Check("Ремонт $38");
                 Check("Проверено  14");
                 Check("Не хватает $9");
+                Check("Участки  1/9");
+                Check("Продаётся");
+                Check("Сдано лома  7/15");
+                for(int i=0;i<Game.Plots;i++)
+                {
+                    Check("Сначала купи «"+Game.PlotName(i)+"»");
+                    Check(Game.PlotName(i)+" · куплено");
+                    Check("В пути  ·  "+Game.PlotName(i));
+                }
+                Check(Game.PendingLead);
+                Check(Game.ExpandHint);
+                Check(Game.FinishMapHint);
+                Check("Участки от $140");
+                Check("Вся свалка  ·  Выбери место для трёх куч");
+                Check("Рейсов 3  ·  Груз  Бочка");
+                Check("Зона в 25 м от тебя  ·  Вся свалка");
+                foreach(string id in new[]{"sortbot","piler"})
+                {
+                    Check(Catalog.gear[id].name);
+                    Check(Catalog.gear[id].desc);
+                    Check(ToolGuide.Hint(id,false));
+                }
                 if(!book.Get("Уровень 2").Contains("2")||book.Get("WASD  ·  $17")!="WASD  ·  $17")
                     throw new Exception("Counter or hotkey changed");
                 if(lang==3)book.Shape("हिन्दी वाह");

@@ -14,8 +14,10 @@ namespace LostDrive
         readonly Transform root;
         readonly Material material;
         readonly List<Mesh> meshes = new List<Mesh>();
-        readonly Mesh[] tiles = new Mesh[Columns * Rows];
-        readonly int[] versions = new int[Columns * Rows];
+        Mesh[] tiles = Array.Empty<Mesh>();
+        int[] versions = Array.Empty<int>();
+        readonly List<Mesh> border = new List<Mesh>();
+        int borderIndex;
         int revision = -1;
 
         static readonly int[] Rubble = {
@@ -51,32 +53,52 @@ namespace LostDrive
             this.material = material;
             root = new GameObject("Yard terrain").transform;
             root.SetParent(parent, false);
-            var r = new Rng(ground.seed);
-            for (int z = MinZ; z < MinZ + Depth; z += 16)
+            Refresh();
+        }
+
+        // Existing soil, tracks and editable meshes stay in place. Only create
+        // the additional rows, then move the fence and the surrounding hills.
+        void Grow()
+        {
+            int endZ = MinZ + Depth - tiles.Length / Columns * Tile;
+            for (int z = ground.StartZ; z < endZ; z += Game.ExpansionDepth)
+            {
+                var stream = new Rng(unchecked(ground.seed + z*7919));
                 for (int x = MinX; x < MinX + Width; x += 16)
                 {
-                    Soil(x, z, ref r);
+                    Soil(x,z,ref stream);
                     Commit(CreateMesh("Soil and verges", false, false), true);
                 }
-            Tracks(ref r);
-            Commit(CreateMesh("Tyre marks", false, false), true);
+                Tracks(z,ref stream);
+                Commit(CreateMesh("Tyre marks", false, false), true);
+            }
+            var r = new Rng(ground.seed);
             Border(ref r);
-            for (int i = 0; i < tiles.Length; i++)
+            int length = ground.tileVersions.Length, added = length - tiles.Length;
+            var oldTiles = tiles;
+            var oldVersions = versions;
+            tiles = new Mesh[length];
+            versions = new int[length];
+            oldTiles.CopyTo(tiles,added);
+            oldVersions.CopyTo(versions,added);
+            for (int i = 0; i < added; i++)
             {
                 tiles[i] = CreateMesh("Scrap heap", true, true);
                 versions[i] = -1;
             }
-            Refresh();
+            // Remove the former vertical edge from the first row of old tiles.
+            for (int i=added; i<Mathf.Min(added+Columns,length); i++) versions[i]=-1;
         }
 
         public void Refresh()
         {
             if (revision == ground.revision) return;
             revision = ground.revision;
+            if (tiles.Length != ground.tileVersions.Length) Grow();
             for (int i = 0; i < tiles.Length; i++)
             {
                 if (versions[i] == ground.tileVersions[i]) continue;
-                int x = MinX + i % Columns * Tile, z = MinZ + i / Columns * Tile;
+                int x = MinX + i % Columns * Tile, z = ground.StartZ + i / Columns * Tile;
                 Heap(x, z);
                 Commit(tiles[i], false);
                 versions[i] = ground.tileVersions[i];
@@ -201,12 +223,31 @@ namespace LostDrive
             colors[colors.Count - 1] = HeapTint(peak, Tint(color, shade * 1.1f));
         }
 
+        // Survey stakes and dashed paint follow the surface between owned
+        // and unowned cells. The road remains passable even at the boundary.
+        void SurveyMark(Vector3 a,Vector3 b,int step)
+        {
+            var yellow = Tint(0xffc339);
+            var black = Tint(0x302d32);
+            if (step % 6 == 0 && Mathf.Abs(a.x-RoadCentre(-a.z)) > 3.5f)
+            {
+                Box(a+Vector3.up*.32f,Quaternion.identity,.13f,.78f,.13f,black);
+                Box(a+Vector3.up*.64f,Quaternion.identity,.14f,.16f,.14f,yellow);
+                Box(a+Vector3.up*.39f,Quaternion.identity,.14f,.08f,.14f,yellow);
+            }
+            var along = b-a;
+            var across = Vector3.Cross(Vector3.up,along).normalized;
+            var mid = (a+b)*.5f + Vector3.up*.105f;
+            Plane(mid,along*.49f,across*.092f,black);
+            if (step%3 != 0) Plane(mid+Vector3.up*.008f,along*.47f,across*.061f,yellow);
+        }
+
         void Heap(int startX, int startZ)
         {
             var stream = new Rng(unchecked(ground.seed + startX * 91 + startZ * 43));
             for (float z = startZ; z < startZ + Tile; z += Cell)
             {
-                int row = (int)((z - MinZ) / Cell);
+                int row = (int)((z - ground.StartZ) / Cell);
                 for (float x = startX; x < startX + Tile; x += Cell)
                 {
                     var r = new Rng((int)(stream.Next() * 16777216f));
@@ -215,6 +256,12 @@ namespace LostDrive
                     Vector3 b = P(x + Cell, ground.GridHeight(col + 1, row), z);
                     Vector3 c = P(x + Cell, ground.GridHeight(col + 1, row + 1), z + Cell);
                     Vector3 d = P(x, ground.GridHeight(col, row + 1), z + Cell);
+                    if (x>=-46 && x<46 && z>=ground.StartZ+2 && z<24)
+                    {
+                        bool owned = ground.Owned(x+Cell/2,z+Cell/2);
+                        if (owned != ground.Owned(x-Cell/2,z+Cell/2)) SurveyMark(a,d,row);
+                        if (owned != ground.Owned(x+Cell/2,z-Cell/2)) SurveyMark(a,b,col);
+                    }
                     float h = (a.y + b.y + c.y + d.y) * .25f;
                     if (h <= 0) continue;
                     float cx = x + Cell * (.22f + r.Next() * .56f), cz = z + Cell * (.22f + r.Next() * .56f);
@@ -238,7 +285,7 @@ namespace LostDrive
                     HeapFace(a, b, peak, baseColor, ref r); HeapFace(b, c, peak, baseColor, ref r);
                     HeapFace(c, d, peak, baseColor, ref r); HeapFace(d, a, peak, baseColor, ref r);
                     if (x == MinX) Quad(a, d, P(x, 0, z + Cell), P(x, 0, z), Tint(baseColor));
-                    if (z == MinZ) Quad(b, a, P(x, 0, z), P(x + Cell, 0, z), Tint(baseColor));
+                    if (z == ground.StartZ) Quad(b, a, P(x, 0, z), P(x + Cell, 0, z), Tint(baseColor));
                     if (x + Cell == MinX + Width)
                         Quad(c, b, P(x + Cell, 0, z), P(x + Cell, 0, z + Cell), Tint(baseColor));
                     if (z + Cell == MinZ + Depth)
@@ -332,15 +379,15 @@ namespace LostDrive
         }
 
         // Walk the road by arc length so both sets of tyre impressions follow bends.
-        void Tracks(ref Rng r)
+        void Tracks(int startZ,ref Rng r)
         {
             for (int side = -1; side <= 1; side += 2)
             {
                 Vector3 last = Vector3.zero, across = Vector3.zero, tread = Vector3.zero;
-                int steps = Depth * 10;
+                int steps = Game.ExpansionDepth * 10;
                 for (int i = 0; i <= steps; i++)
                 {
-                    float z = MinZ + i * .1f;
+                    float z = startZ + i * .1f;
                     float dx = RoadCentre(z + .4f) - RoadCentre(z - .4f);
                     Vector3 tangent = P(dx, 0, .8f).normalized;
                     Vector3 right = Vector3.Cross(tangent, Vector3.up);
@@ -366,31 +413,39 @@ namespace LostDrive
             }
         }
 
-        static Vector3 Ridge(float x, float z)
+        Vector3 Ridge(float x, float z)
         {
-            float edge = Mathf.Max(Mathf.Abs(x) - Width * .5f, Mathf.Max(MinZ - z, z - (MinZ + Depth)));
+            float edge = Mathf.Max(Mathf.Abs(x) - Width * .5f, Mathf.Max(ground.StartZ - z, z - (MinZ + Depth)));
             float h = Mathf.Clamp01((edge - 1) / 9) * (5 + 1.8f * Mathf.Sin(x * .28f + z * .19f)
                 + 1.6f * Mathf.Cos(z * .5f - x * .22f) + 1.2f * Mathf.Sin(x * 2.14f + z * 1.3f));
             return P(x, h - .08f, z);
         }
 
+        void BorderMesh(string name)
+        {
+            if (borderIndex==border.Count) border.Add(CreateMesh(name,false,true));
+            Commit(border[borderIndex++],false);
+        }
+
         void Border(ref Rng r)
         {
+            borderIndex=0;
+            int depth = MinZ + Depth - ground.StartZ;
             // Separate bounds let Unity cull each side from both camera and
             // shadow passes. Keep the seeded row order by deferring east faces.
             const int margin = 56;
             var east = new List<(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color32 first, Color32 second)>(
-                (Depth / 4) * (margin / 4));
-            for (int z = MinZ - margin; z < MinZ + Depth + margin; z += 4)
+                (depth / 4) * (margin / 4));
+            for (int z = ground.StartZ - margin; z < MinZ + Depth + margin; z += 4)
             {
-                if (z == MinZ || z == MinZ + Depth) Commit(CreateMesh("Hills", false, true), true);
+                if (z == ground.StartZ || z == MinZ + Depth) BorderMesh("Hills");
                 for (int x = MinX - margin; x < MinX + Width + margin; x += 4)
                 {
-                    if (x >= MinX && x < MinX + Width && z >= MinZ && z < MinZ + Depth) continue;
+                    if (x >= MinX && x < MinX + Width && z >= ground.StartZ && z < MinZ + Depth) continue;
                     Vector3 a = Ridge(x, z), b = Ridge(x + 4, z), c = Ridge(x + 4, z + 4), d = Ridge(x, z + 4);
                     int[] palette = Mathf.Min(a.y, c.y) < .1f ? Dirt : Rubble;
                     Color32 first = Tint(r.Pick(palette)), second = Tint(r.Pick(palette));
-                    if (x >= MinX + Width && z >= MinZ && z < MinZ + Depth)
+                    if (x >= MinX + Width && z >= ground.StartZ && z < MinZ + Depth)
                     {
                         east.Add((a, b, c, d, first, second));
                         continue;
@@ -399,25 +454,25 @@ namespace LostDrive
                     Triangle(d, b, c, second);
                 }
             }
-            Commit(CreateMesh("Hills", false, true), true);
+            BorderMesh("Hills");
             foreach (var face in east)
             {
                 Triangle(face.a, face.b, face.d, face.first);
                 Triangle(face.d, face.b, face.c, face.second);
             }
-            Commit(CreateMesh("Hills", false, true), true);
+            BorderMesh("Hills");
             for (int side = 0; side < 4; side++)
             {
                 bool alongZ = side < 2;
                 int dir = side % 2 == 0 ? -1 : 1;
-                int extent = alongZ ? Depth - 4 : Width - 2;
+                int extent = alongZ ? depth - 4 : Width - 2;
                 int spans = Mathf.CeilToInt(extent / 3f);
                 float stride = (float)extent / spans;
                 for (int i = 0; i <= spans; i++)
                 {
                     float t = -extent * .5f + i * stride;
                     float x = alongZ ? dir * 47 : t;
-                    float z = alongZ ? t - 13 : dir * 38 - 13;
+                    float z = alongZ ? t + 25 - extent * .5f : dir < 0 ? ground.StartZ + 1 : 25;
                     Box(P(x, .86f, z), Quaternion.identity, .17f, 1.95f, .17f, Tint(0x8c5937, .76f + r.Next() * .24f));
                     Box(P(x, 1.7f, z), Quaternion.identity, .178f, .19f, .178f, Tint(0xf3b42b));
                     if (i == spans) continue;
@@ -427,7 +482,7 @@ namespace LostDrive
                         Box(p, Quaternion.identity, alongZ ? .036f : stride, .036f, alongZ ? stride : .036f, Tint(0x544644));
                     }
                 }
-                Commit(CreateMesh("Fence", false, true), true);
+                BorderMesh("Fence");
             }
         }
     }

@@ -56,7 +56,9 @@ namespace LostDrive
 
             // Reconstruct a pre-update yard with the original quest and starter disk.
             var old = new Game(3373);
+            LandTests.OpenCore(old);
             var legacy = roundTrip(old.s);
+            legacy.ownedPlots = 0;
             legacy.items.RemoveAll(b => Array.IndexOf(old.s.coins.diskIds, b.id) >= 0);
             legacy.coins = null;
             g = new Game(1, legacy, old.ground.Save());

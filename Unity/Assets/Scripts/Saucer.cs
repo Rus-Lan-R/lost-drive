@@ -55,7 +55,7 @@ namespace LostDrive
                 float angle=heading+(i%2==0?i:-i-1)*PI/32;
                 spot.x=Saucer.x+r*Cos(angle);
                 spot.z=Saucer.z+r*Sin(angle);
-                if(Abs(spot.x)>46-size||spot.z< -50+size||spot.z>24-size||
+                if(Abs(spot.x)>46-size||spot.z<North+size||spot.z>24-size||
                    Conveyor.OverlapsAny(this,spot,size))continue;
                 float h=ground.Get(spot.x,spot.z);
                 float cover=Min(depth,Max(0,h-.01f));

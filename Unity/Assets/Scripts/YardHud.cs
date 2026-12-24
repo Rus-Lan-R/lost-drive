@@ -88,6 +88,7 @@ namespace LostDrive
             return true;
         }
         Vector2 Project(Vector3 v)=>UiPoint(view.cam.WorldToScreenPoint(v));
+        Rect pointerLabel;
         bool Marker(Pos at,string text,string icon,float height,string target,bool highlight=false,Color? accent=null)
         {
             if(target!="camp"&&!g.Lit(at))return false;
@@ -158,6 +159,7 @@ namespace LostDrive
             if(delta.sqrMagnitude>1) at+=delta.normalized*Min(135,delta.magnitude*.78f);
             float w=Max(75,title.Length*8+20);
             var r=new Rect(Clamp(at.x-w/2,5,W-w-5),Clamp(at.y-16,112,H-157),w,29);
+            if(Paint)pointerLabel=Inset(r,-12);
             Card(r,Panel,12);
             Center(r,title,14,color);
             if(Paint)
@@ -220,6 +222,7 @@ namespace LostDrive
         void Labels()
         {
             if(view.ShowingDelivery)return;
+            if(Paint)pointerLabel=default;
             bool dark=g.Night&&!g.Lit(p);
             var signal=s.tool=="detector"&&!dark?g.detector:null;
             bool tracking=signal!=null&&g.Lit(signal);
@@ -261,7 +264,7 @@ namespace LostDrive
             {
                 foreach(var item in s.items)
                 {
-                    if(item.buried||(item.kind!="disk"&&item.kind!="clue")||Pos.Dist(p,item)>12||!g.Lit(item))continue;
+                    if(item.buried||(item.kind!="disk"&&item.kind!="clue")||Pos.Dist(p,item)>12||!g.OwnsLand(item)||!g.Lit(item))continue;
                     var xy=Project(item.At(item.y+.55f));
                     float pulse=6+2*Sin(s.time*5+item.id);
                     Box(new Rect(xy.x-1,xy.y-pulse,2,2*pulse),Cream,1);
@@ -278,7 +281,7 @@ namespace LostDrive
                     {
                         float a=i*2*PI/dots,dx=x+Cos(a)*radius,dz=z+Sin(a)*radius;
                         var v=Project(new Vector3(dx,g.ground.Get(dx,dz)+.055f,-dz));
-                        Box(new Rect(v.x-2,v.y-1,4,4),working?Gold:Cream,2);
+                        Box(new Rect(v.x-2,v.y-1,4,4),!g.OwnsLand(dx,dz)?Rose:working?Gold:Cream,2);
                     }
                 }
                 YardReaction();
@@ -354,6 +357,13 @@ namespace LostDrive
             if(s.hasTrip&&s.batches==0)return ("Смотреть разгрузку","watchTruck");
             if(g.waiting&&!s.deliveryPaused)return ("Освободи площадку","truck");
             if(s.upgrades.Count==0&&g.money>=gear["bag"].price)return ("Купи рюкзак за "+Cash(gear["bag"].price),"bag");
+            int next=g.NextPlot;
+            if(next>=0 && (s.heroDisk==0 || s.found))
+            {
+                int quota=g.PlotQuota(next);
+                if(g.PlotWork<quota)return ("Сдано лома  "+g.PlotWork+"/"+quota,"land");
+                return (g.CanBuyPlot(next)?"Выбери участок":"Участки от "+Cash(g.PlotPrice(next)),"land");
+            }
             if(s.found)return ("Развивай производство","shop");
             if(g.radius>0)return ("Проверь круг на карте","map");
             if(!g.LevelLocked("log")&&g.money>=gear["log"].price)return ("Купи журнал приёмки","log");
@@ -365,6 +375,7 @@ namespace LostDrive
             switch(action)
             {
                 case "watchTruck":WatchTruck();break;
+                case "land":OpenLand();break;
                 case "scrap":PointToSalvage();break;
                 case "lights":LightShop();break;
                 case "torch":ToggleTorch();break;
@@ -416,6 +427,7 @@ namespace LostDrive
             var mapBtn=new Rect(pause.x-111,m,103,navH);
             if(Button(pause,"","pause"))Show("pause");
             if(Button(mapBtn,"Карта","map",false,true,16))Show("map");
+            if(g.CanBuyPlot(g.NextPlot))Box(new Rect(mapBtn.xMax-9,mapBtn.y-1,10,10),Gold,5);
             var cup=new Rect(mapBtn.x-(W>=1160?197:63),m,55,navH);
             if(Button(cup,"",TrophyIcon)){OpenAwards();return;}
             if(UnseenAwards)Box(new Rect(cup.xMax-9,cup.y-1,10,10),Gold,5);
@@ -439,8 +451,8 @@ namespace LostDrive
             bool light=objective.action=="lights"||objective.action=="torch";
             bool delivery=objective.action=="truck"||objective.action=="watchTruck";
             Icon(delivery?"truck":light?"torch":camp?s.satiety<=25&&!g.Night?"food":"bed":"disk",goal.x+11,goal.center.y-16,32);
-            Text(new Rect(goal.x+53,goal.y+3,goalW-60,25),delivery?"Поставки":light?"Ночное освещение":camp?"Отдых и еда":s.found?"8 000 BTC  /  Найдены":"Поиск диска  /  8 000 BTC",14,Mint);
-            Text(new Rect(goal.x+50,goal.y+23,goalW-88,33),objective.title,goalW<280?13:17,Cream,true);
+            Text(new Rect(goal.x+53,goal.y+3,goalW-60,25),delivery?"Поставки":light?"Ночное освещение":camp?"Отдых и еда":objective.action=="land"?PlotTitle:s.found?"8 000 BTC  /  Найдены":"Поиск диска  /  8 000 BTC",14,Mint);
+            Text(new Rect(goal.x+50,goal.y+23,goalW-88,33),objective.title,FitTitle(objective.title,goalW-88,goalW<280?13:17),Cream,true);
             Icon("arrow",goal.xMax-31,goal.center.y-10,20,.85f);
             if(Hit(goal))GoalClick(objective.action);
         }
@@ -484,7 +496,7 @@ namespace LostDrive
                 float aw=Min(282,freight.x-tool.xMax-24);
                 float x=Clamp(W/2-aw/2,tool.xMax+10,freight.x-10-aw);
                 var rect=new Rect(x,y,aw,h);
-                string caption=g.AtGrocer?"Продуктовый":CanUnload?"Разгрузить · "+Cash(SaleValue):ShowItem?sizes[nearby.kind].name:AtBin&&HasCargo?"Приёмка":
+                string caption=g.AtGrocer?"Продуктовый":action=="Участки"?Game.PlotName(Game.PlotAt(p.x,p.z)):CanUnload?"Разгрузить · "+Cash(SaleValue):ShowItem?sizes[nearby.kind].name:AtBin&&HasCargo?"Приёмка":
                     g.AtBed?"Кровать":AtComputer?"Вагончик":AtTruck?"У ворот":s.held!=0?sizes[g.held.kind].name:"";
                 Card(rect,Mint,14);
                 var keycap=new Rect(rect.x+12,rect.center.y-17,34,34);
@@ -535,6 +547,7 @@ namespace LostDrive
                 if(panel=="")Dock();
                 if(panel==""&&!pocketOpen&&!view.ShowingDelivery)PowerMeter();
                 if(panel==""){if(pocketOpen)Pocket();else if(!RestReceipt()&&!LevelToast()&&!AwardChip(true)&&!FoodStatus()&&!AwardChip(false))Hint();}
+                if(panel==""&&!pocketOpen&&!view.ShowingDelivery)SaleSigns();
             }
             else if(panel=="achievements")AwardPanel();
             else if(panel=="place")Placement();

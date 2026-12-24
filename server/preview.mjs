@@ -6,7 +6,7 @@ const root=new URL('../Unity/Build/Web/',import.meta.url)
 export function servePlayer(req,res){
   if(['GET','HEAD'].includes(req.method)) {
     const file=req.url.split('?')[0].slice(1)||'index.html'
-    if(/^(?:index\.html|onepager\.(?:pdf|html)|yard\.png|gameplay\.mp4|Build\/Web\.(?:data|wasm|loader\.js|framework\.js))$/.test(file)){
+    if(/^(?:index\.html|privacy\.html|onepager\.(?:pdf|html)|yard\.png|gameplay\.mp4|Build\/Web\.(?:data|wasm|loader\.js|framework\.js))$/.test(file)){
       const path=new URL(file,root)
       const stat=statSync(path,{throwIfNoEntry:false})
       if(stat){

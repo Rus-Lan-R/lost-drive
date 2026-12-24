@@ -15,6 +15,7 @@ namespace LostDrive
             float dt = duration / count;
             var announce = notify;
             var emit = dust;
+            var falling = slide;
             float savedAlert = alertClock;
             try
             {
@@ -22,6 +23,7 @@ namespace LostDrive
                 // receipts are already in the balance and equipment counters.
                 notify = null;
                 dust = null;
+                slide = null;
                 ground.ReleaseBlade();
                 for (int i = 0; i < count; i++)
                 {
@@ -40,6 +42,7 @@ namespace LostDrive
             {
                 notify = announce;
                 dust = emit;
+                slide = falling;
                 alertClock = savedAlert;
             }
             RefreshAchievements();
@@ -52,7 +55,7 @@ namespace LostDrive
         {
             foreach (var item in s.items)
             {
-                if (item.id == s.held) continue;
+                if (item.id == s.held || SettleLocked(item)) continue;
                 float surface = ground.Get(item.x, item.z);
                 if (item.buried && surface > item.y + .05f) continue;
                 item.buried = false;

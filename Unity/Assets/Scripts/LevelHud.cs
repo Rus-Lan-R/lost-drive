@@ -90,7 +90,7 @@ namespace LostDrive
             float distance=float.PositiveInfinity;
             foreach(var item in s.items)
             {
-                if(item.buried || (item.kind!="wire" && item.kind!="can" && item.kind!="bottle"))continue;
+                if(item.buried || !g.OwnsLand(item) || (item.kind!="wire" && item.kind!="can" && item.kind!="bottle"))continue;
                 float d=Pos.Dist(item,p);
                 if(d>=distance)continue;
                 best=item;
@@ -106,7 +106,8 @@ namespace LostDrive
             if(g.Night&&!g.Lit(p))
                 return g.Has("torch")?(mobile?"Включи фонарь в меню часов.":"Нажми L, чтобы включить фонарь.") :
                     "Поспи до утра у вагончика или купи фонарь в магазине.";
-            if(tipTime>0)return ToolGuide.Hint(tipId,mobile);
+            if(!g.OwnsLand(p)&&!g.AtGrocer&&Pos.Dist(p,Game.Counter)>6)return "Сначала купи участок на карте";
+            if(tipTime>0)return ToolGuide.Hint(tipId,mobile,s.heroDisk!=0);
             if(g.pending&&s.checkedIds.Count==0)
                 return AtComputer?(mobile?"Нажми «Компьютер» и проверь найденный диск.":"Нажми E у компьютера и проверь диск."):
                     "Отнеси диск к компьютеру у вагончика. Проверка даст ещё 25 опыта.";
@@ -129,6 +130,9 @@ namespace LostDrive
             if(g.pending&&!Slim)return "Иди к компьютеру у вагончика";
             if(s.sold>0 && g.PlayerLevel<=2 && s.volume<.1f && s.time<90)
                 return ToolGuide.Hint("shovel",mobile);
+            if(Slim && !g.pending && !s.hasWaypoint && !HasCargo && (s.heroDisk==0 || s.found) && g.NextPlot>=0)
+                return g.CanBuyPlot(g.NextPlot)?"Новый участок доступен на карте":
+                    g.PlotCount==1?"Сдавай лом и покупай участки на карте.":"";
             return "";
         }
     }

@@ -38,6 +38,19 @@ async function readBody(req,game=false) {
   return body
 }
 
+// The original 96 x 80 m grid has one vertex per half metre and both
+// endpoints. Each northern strip adds 16 m, sharing the old edge.
+function validTerrain(state,heights) {
+  if(!Array.isArray(heights))return false
+  const owned=state.ownedPlots??0
+  const extra=(heights.length-193*161)/(193*32)
+  if(!Number.isInteger(extra)||extra<0||extra>5||!Number.isInteger(owned))return false
+  if(extra===0 && (owned<0||owned>=512))return false
+  // The farthest deed sets the fence. Intermediate strips can still be for sale.
+  if(extra>0 && (!state.found || (owned&511)!==511 || owned<2**(8+extra) || owned>=2**(9+extra)))return false
+  return heights.every(v=>Number.isFinite(v)&&v>=0&&v<1e10)
+}
+
 // Preserve the Unity JSON verbatim, including terrain and floating-point values.
 // Validate the envelope before replacing a working copy.
 function checkpoint(body) {
@@ -54,7 +67,7 @@ function checkpoint(body) {
       !Number.isSafeInteger(s.income)||!Number.isSafeInteger(s.cost)||
       !finite(s.player?.x)||!finite(s.player?.z)||!Array.isArray(s.items)||!Array.isArray(s.upgrades)||
       !Array.isArray(s.inventory)||s.inventory.length!==6||!s.inventory.every(Number.isSafeInteger)||
-      !Array.isArray(save.heights)||save.heights.length!==193*161||!save.heights.every(v=>finite(v)&&v>=0)||
+      !validTerrain(s,save.heights)||
       s.sold!==body.sold||s.found!==body.found||!Array.isArray(s.checkedIds)||s.checkedIds.length!==body.disks)
     fail(400,'badSave')
   return {revision:save.checkpoint,seconds:s.time+(s.restTime??0),balance:s.income-s.cost}

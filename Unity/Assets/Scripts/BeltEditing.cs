@@ -80,6 +80,7 @@ namespace LostDrive
             {
                 var link=parts[i];
                 if (link==null || SamePose(g,i,link,link.turns,link.raised)) continue;
+                g.ground.ReleaseBelt(Position(g,i));
                 if (i==0)
                 {
                     g.s.conveyor=new Pos(link.x,link.z);

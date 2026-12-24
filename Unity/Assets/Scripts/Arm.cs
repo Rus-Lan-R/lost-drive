@@ -89,7 +89,7 @@ namespace LostDrive
                 {
                     if (!g.ArmCanTake(b) || !Contains(b,b.y) || exclude?.Contains(b,b.y)==true) continue;
                     float distance = Pos.Dist(input,b);
-                    if (distance >= nearest || b.id==g.s.stacker.target || b.id==g.s.drone.target || g.ArmTargets(b.id)) continue;
+                    if (distance >= nearest || b.id==g.s.stacker.target || b.id==g.s.drone.target || g.HaulerTargets(b.id) || g.ArmTargets(b.id)) continue;
                     nearest = distance;
                     best = b;
                 }
@@ -110,8 +110,8 @@ namespace LostDrive
                 for (probe.x=x0; probe.x<=input.x+reach; probe.x+=step)
                 for (probe.z=z0; probe.z<=input.z+reach; probe.z+=step)
                 {
-                    if (Abs(probe.x)>46 || probe.z< -50 || probe.z>24) continue;
-                    float h = g.ground.Get(probe.x,probe.z);
+                    if (Abs(probe.x)>46 || probe.z<g.North || probe.z>24) continue;
+                    float h = g.WorkHeight(probe.x,probe.z);
                     if (h < .095f || !Contains(probe,h) || exclude?.Contains(probe,h)==true) continue;
                     float rank = h + .13f*(Pos.Dist(probe,belt)-Pos.Dist(probe,input));
                     // Only candidates that could beat the best bite need a full line check.
@@ -134,7 +134,7 @@ namespace LostDrive
 
         bool ArmCanTake(Piece b) => b != null && b.id != s.held && !b.buried &&
             b.kind != "disk" && b.kind != "clue" && Abs(b.vy) < .5f &&
-            b.vx*b.vx+b.vz*b.vz < 1 && sizes[b.kind].price > 0;
+            b.vx*b.vx+b.vz*b.vz < 1 && sizes[b.kind].price > 0 && OwnsLand(b);
 
         // There is always a single owner of a parcel. Before the claw closes
         // the player, magnet, belt or mobile collector may still get there first.

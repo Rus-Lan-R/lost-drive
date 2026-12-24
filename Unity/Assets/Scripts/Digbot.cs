@@ -92,7 +92,7 @@ namespace LostDrive
 
         bool ClearSwing(float x, float z, float radius)
         {
-            if (Abs(x) + radius > 46 || z - radius < -50 || z + radius > 24 ||
+            if (Abs(x) + radius > 46 || z - radius < North || z + radius > 24 ||
                 DigReserved(x, z, radius) || YardObstacles.Blocked(this, x, z, radius + Ground.Cell * .5f)) return false;
             var d = s.digbot;
             float dx = x - d.x, dz = z - d.z;
@@ -114,7 +114,7 @@ namespace LostDrive
             for (float x = x0; x <= d.x + reach; x += step)
             for (float z = z0; z <= d.z + reach; z += step)
             {
-                float h = ground.Get(x, z);
+                float h = WorkHeight(x, z);
                 if (h < .09f) continue;
                 float radius = ScoopRadius(x, z, reach, intake);
                 float score = Min(h, 1.5f) * radius * radius;
@@ -184,20 +184,20 @@ namespace LostDrive
             const float radius = 1.3f;
             float capacity = 0;
             int x0 = CeilToInt((center.x - radius - MinX) / Cell);
-            int z0 = CeilToInt((center.z - radius - MinZ) / Cell);
+            int z0 = CeilToInt((center.z - radius - StartZ) / Cell);
             int x1 = FloorToInt((center.x + radius - MinX) / Cell);
-            int z1 = FloorToInt((center.z + radius - MinZ) / Cell);
+            int z1 = FloorToInt((center.z + radius - StartZ) / Cell);
             // Reuse the blade's temporary landing list. Its persistent moving
             // layer remains independent until the new pile touches that layer.
             sites.Clear();
             for (int j = z0; j <= z1; j++)
             for (int i = x0; i <= x1; i++)
             {
-                float x = MinX + i * Cell, z = MinZ + j * Cell;
+                float x = MinX + i * Cell, z = StartZ + j * Cell;
                 float dx = x - center.x, dz = z - center.z;
                 float weight = 1 - (dx * dx + dz * dz) / (radius * radius);
-                if (weight <= 0 || YardObstacles.Blocked(game, x, z, HalfCell)) continue;
                 int k = j * Nx + i;
+                if (weight <= 0 || !Owned(k) || YardObstacles.Blocked(game, x, z, HalfCell)) continue;
                 float room = Min(3.2f - heights[k], weight * weight);
                 if (room <= 0) continue;
                 sites.Add((k, room));

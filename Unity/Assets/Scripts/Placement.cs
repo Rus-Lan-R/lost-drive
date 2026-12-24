@@ -36,10 +36,12 @@ namespace LostDrive
         bool CanInstall => !pickBelt && !pickingSpan && invalid == null && (reconnect==-1 || joined) &&
             (!Adding || (joined && g.money >= PlanPrice));
 
-        void StartPlacement(int index = -1, bool firstPurchase = false)
+        string siteToClear;
+        void StartPlacement(int index = -1, bool firstPurchase = false, string clearSite = null)
         {
             if (!HasBelt) return;
             ResetEditor();
+            siteToClear=clearSite;
             placingFirst = firstPurchase;
             view.follow = view.watchBike = false;
             Show("place");
@@ -58,6 +60,7 @@ namespace LostDrive
 
         void ResetEditor()
         {
+            siteToClear=null;
             ResetOutlet();
             ResetSpan();
             lineOverview=false;
@@ -448,7 +451,7 @@ namespace LostDrive
         void MovePreview(Vector2 pointer)
         {
             var at = view.Point(pointer);
-            var point = PlacementPan.Constrain(new Vector2(at.x,at.z));
+            var point = PlacementPan.Constrain(new Vector2(at.x,at.z),g.North);
             float grid=SnapEnabled ? 4 : 20;
             var target=new Pos(Round(point.x*grid)/grid,Round(point.y*grid)/grid);
             PlacePreview(target);
@@ -513,6 +516,9 @@ namespace LostDrive
             float w = Min(W-22, 560), x = (W-w)/2;
             bool narrow = w < 490;
             int price=PlanPrice;
+            int blocking=siteToClear==null ? -1 :
+                Conveyor.BlockingSection(g,siteToClear,editing,planned,plannedTurns,shape?.parts);
+            if(siteToClear!=null && Paint)MarkBuildingSite(siteToClear,blocking<0?Mint:Rose);
             bool fork=!Adding && Conveyor.HasFeeder(g,editing);
             int arm=g.ArmAt(Adding?receiver:editing);
             if(!Restoring && (arm>=0 || (armTools && !fork)))
@@ -649,7 +655,9 @@ namespace LostDrive
                 "Тяни круг для поворота  ·  Нажми на угол, чтобы "+(magnet?"отключить":"включить")+" привязку";
             Center(new Rect(x+4,y+2,w-8,32),status,FitTitle(status,w-12,narrow?14:17),
                 invalid!=null||shortOnCash||pickError!=null?Rose:ready?Mint:Gold);
-            Center(new Rect(x+5,y+31,w-10,24),help,FitTitle(help,w-12,narrow?13:15),Cream,false);
+            bool showSite=siteToClear!=null && !pickBelt && invalid==null;
+            if(showSite)help=gear[siteToClear].name+"  ·  "+(blocking<0?"Свободно":"Мешает секция №"+(blocking+1));
+            Center(new Rect(x+5,y+31,w-10,24),help,FitTitle(help,w-12,narrow?13:15),showSite?(blocking<0?Mint:Rose):Cream,false);
             float gapX=narrow?5:8,area=w-20-3*gapX;
             float stopW=area*(LineMode?.18f:.204f), mapW=area*(LineMode?.15f:.188f), liftW=area*(LineMode?.40f:.27f);
             var stop=new Rect(x+10,y+60,stopW,44);

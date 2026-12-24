@@ -40,6 +40,7 @@ namespace LostDrive
         {
             suppressWork=true;
             Show("");
+            if(g.NextPlot>=0)Notify(g.OriginalComplete?Game.ExpandHint:Game.FinishMapHint,null,null);
         }
 
         // Tiny procedural sprites shared across replays. The star is also

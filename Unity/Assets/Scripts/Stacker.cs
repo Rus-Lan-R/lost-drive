@@ -51,7 +51,7 @@ namespace LostDrive
         public Pos StackerDock(Pos site)
         {
             var candidate=new Pos();
-            return site!=null && FindDock(site,candidate)>=0 ? candidate : null;
+            return InYard(site) && FindDock(site,candidate)>=0 ? candidate : null;
         }
 
         int FindDock(Pos site,Pos destination)
@@ -75,7 +75,7 @@ namespace LostDrive
                     int side = k == 0 ? 0 : k == 1 ? 1 : -1;
                     float lead = k == 0 ? .98f : .24f;
                     var at = new Vector2(end.x+lead*dx+side*dz*1.25f, end.y+lead*dz-side*dx*1.25f);
-                    if (!FreeRoute(site, at)) continue;
+                    if (!OwnsLand(at.x,at.y) || !FreeRoute(site, at)) continue;
                     shortest = d;
                     best = i;
                     destination.x = at.x;
@@ -89,9 +89,9 @@ namespace LostDrive
         bool StackerCanTake(Piece b, Pos site, float reach, int weightLimit)
         {
             if (b == null || b.buried || b.id == s.held || b.kind == "disk" || b.kind == "clue" ||
-                b.id == s.drone.target || Pos.Dist(b, site) > reach ||
+                b.id == s.drone.target || HaulerTargets(b.id) || Pos.Dist(b, site) > reach ||
                 Abs(b.vy) > .6f || b.vx*b.vx+b.vz*b.vz > 1 || ArmTargets(b.id)) return false;
-            return sizes[b.kind].weight <= weightLimit &&
+            return sizes[b.kind].weight <= weightLimit && OwnsLand(b) &&
                 !Conveyor.OverlapsAny(this, b, .12f);
         }
 
@@ -129,7 +129,12 @@ namespace LostDrive
             }
             float dx = goal.x - r.x, dz = goal.z - r.z;
             float dist = Sqrt(dx*dx+dz*dz);
-            if (dist <= .08f) return true;
+            if (dist <= .08f)
+            {
+                // A scoop centred just outside the plot would fail on every retry.
+                r.x = goal.x; r.z = goal.z;
+                return true;
+            }
             float angle = Atan2(dx, dz) * Rad2Deg;
             r.yaw = MoveTowardsAngle(r.yaw * Rad2Deg, angle, dt*315) * Deg2Rad;
             if (Abs(DeltaAngle(r.yaw * Rad2Deg, angle)) > 24) return false;

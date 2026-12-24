@@ -68,7 +68,7 @@ namespace LostDrive
                 float flank=Max(0,across-half);
                 if (flank>=info.radius) continue;
                 float contact=BladeFront+Sqrt(info.radius*info.radius-flank*flank);
-                if (along>=contact) continue;
+                if (along>=contact || !OwnsLand(item)) continue;
                 float surface=ground.Get(item.x,item.z);
                 if (item.y>surface+1.25f || item.y>p.y+2.1f+info.radius ||
                     item.y+1.2f+info.radius<p.y) continue;
@@ -79,8 +79,9 @@ namespace LostDrive
                 float shift=Min(contact-along,travel*1.65f);
                 float nx=item.x+fx*shift,nz=item.z+fz*shift;
                 BladeLoad=Max(BladeLoad,.13f+.17f*info.weight);
-                if (YardObstacles.Blocked(this,nx,nz,Min(info.radius,.65f),false)) continue;
+                if (!OwnsLand(nx,nz) || YardObstacles.Blocked(this,nx,nz,Min(info.radius,.65f),false)) continue;
                 item.buried=false;
+                item.pile=0;
                 item.x=nx;item.z=nz;
                 item.y=Max(item.y,ground.Get(nx,nz));
                 // Leave enough momentum to roll off the lip. Never add an

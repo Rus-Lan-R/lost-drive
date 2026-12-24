@@ -10,15 +10,16 @@ namespace LostDrive
     {
         public const float Outbound=8.5f, Greeting=3.4f, Return=7.6f, End=Outbound+Greeting+Return;
         const float Radius=.5f, Reach=1.65f;
-        const int Left=-46, Top=-50, Width=93, Height=75;
-        readonly int[] parent=new int[Width*Height];
-        readonly float[] cost=new float[Width*Height];
+        const int Left=-46, Bottom=24, Width=93;
+        int top;
+        int[] parent;
+        float[] cost;
         readonly SortedSet<(float priority,int cell)> open=new SortedSet<(float,int)>();
         readonly List<Vector2> path=new List<Vector2>();
         Vector2 target;
         bool planned, outbound;
 
-        static Vector2 Point(int cell)=>new Vector2(Left+cell%Width,Top+cell/Width);
+        Vector2 Point(int cell)=>new Vector2(Left+cell%Width,top+cell/Width);
 
         static bool Clear(Game g,Vector2 from,Vector2 to,bool checkSlope)
         {
@@ -46,8 +47,16 @@ namespace LostDrive
             else
             {
                 open.Clear();
-                System.Array.Clear(parent,0,parent.Length);
-                int start=(RoundToInt(from.y)-Top)*Width+RoundToInt(from.x)-Left;
+                // Buying a new stretch of land can move the fence between
+                // the outward leg and the ride back to the grocery store.
+                if(parent==null || top!=g.North)
+                {
+                    top=g.North;
+                    parent=new int[Width*(Bottom-top+1)];
+                    cost=new float[parent.Length];
+                }
+                else System.Array.Clear(parent,0,parent.Length);
+                int start=(RoundToInt(from.y)-top)*Width+RoundToInt(from.x)-Left;
                 int best=start;
                 float nearest=Vector2.Distance(from,goal);
                 open.Add((0,start));
@@ -110,8 +119,8 @@ namespace LostDrive
         internal void Ride(Game g,Pos destination,float before,float now,float duration,bool delivering)
         {
             var trip=g.s.foodTrip;
-            var at=new Vector2(trip.bike.x,trip.bike.z);
-            var goal=new Vector2(destination.x,destination.z);
+            var at=new Vector2(Clamp(trip.bike.x,Left,Left+Width-1),Clamp(trip.bike.z,g.North,Bottom));
+            var goal=new Vector2(Clamp(destination.x,Left,Left+Width-1),Clamp(destination.z,g.North,Bottom));
             // A distant player can run several metres without changing the
             // next corner. Tighten the tracking radius for the actual handoff.
             float tolerance=Clamp((duration-now)*.6f,.45f,3);

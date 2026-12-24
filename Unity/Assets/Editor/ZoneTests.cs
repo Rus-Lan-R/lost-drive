@@ -42,7 +42,7 @@ namespace LostDrive
 
         static void DirectDrops(Func<State, State> roundTrip)
         {
-            var g=Yard("conveyor","digbot","stacker","radar","spider","drone","robot");
+            var g=Yard("conveyor","digbot","stacker","radar","spider","drone","robot","sortbot","piler");
             var pivot=new Pos(18,-28);
             var old=g.WorkSite("digbot");
             float dx=old.x-g.s.digbot.x, dz=old.z-g.s.digbot.z;
@@ -58,7 +58,7 @@ namespace LostDrive
             g.s.power.cells[2]=17;
             g.s.drone.y=3.5f;
             var ids=Game.ZoneUnits;
-            var points=new[] {pivot,new Pos(7,-5),new Pos(12,-20),new Pos(26,-15),new Pos(-23,-18),new Pos(31,9)};
+            var points=new[] {pivot,new Pos(7,-5),new Pos(12,-20),new Pos(26,-15),new Pos(-23,-18),new Pos(31,9),new Pos(14,-30),new Pos(-22,14)};
             g.ground.Dump(26,-15,1.6f,1.1f);
             for(int i=0;i<ids.Length;i++)
             {

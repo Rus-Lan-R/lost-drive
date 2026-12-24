@@ -8,6 +8,30 @@ namespace LostDrive
     {
         Vector3 Pivot => planned.At(g.ground.Get(planned.x,planned.z)+PlanHeight);
 
+        // Only show the future building when the player came from its shop card.
+        // The outline is advisory. A valid belt can still be installed here.
+        void MarkBuildingSite(string id,Color tint)
+        {
+            var at=spots[id];
+            var (w,d)=Conveyor.SiteExtents(id);
+            void EdgeDots(float x,float z,float dx,float dz)
+            {
+                int count=Max(2,CeilToInt((Abs(dx)+Abs(dz))*H/(22*view.cam.orthographicSize)));
+                for(int i=0;i<count;i++)
+                {
+                    float u=x+dx*i/count,v=z+dz*i/count;
+                    var pt=Project(new Vector3(u,g.ground.Get(u,v)+.06f,-v));
+                    float r=i==0?5:3;
+                    Box(new Rect(pt.x-r-1,pt.y-r-1,r*2+2,r*2+2),Ink,2);
+                    Box(new Rect(pt.x-r,pt.y-r,r*2,r*2),tint,1);
+                }
+            }
+            EdgeDots(at.x-w,at.z-d,2*w,0);
+            EdgeDots(at.x+w,at.z-d,0,2*d);
+            EdgeDots(at.x+w,at.z+d,-2*w,0);
+            EdgeDots(at.x-w,at.z+d,0,-2*d);
+        }
+
         float PointerAngle(Vector2 pointer)
         {
             var ray=view.cam.ScreenPointToRay(pointer);

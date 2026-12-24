@@ -85,6 +85,35 @@ test('repeated sign-in attempts are throttled',()=>withSite(async site=>{
   await request('login',{},'',429)
 }))
 
+test('terrain extends to the farthest northern purchase, including gaps',()=>withSite(async site=>{
+  const request=requests(site)
+  const a=(await request('register',alice)).cookie
+  let base=null
+  for(let extra=0;extra<=5;extra++){
+    const state={...stats,found:true,yardId:stats.yard,seed:34,time:92,player:{x:0,z:-50-extra*16},
+      inventory:[0,0,0,0,0,0],income:82000,cost:9020,items:[],checkedIds:[45],upgrades:[],
+      ownedPlots:2**(9+extra)-1}
+    const heights=Array(193*(161+32*extra)).fill(0)
+    heights[0]=extra+.25
+    const snapshot=(s,h)=>({...stats,found:s.found,base,game:JSON.stringify({state:s,heights:h,checkpoint:yard()})})
+    await request('save',snapshot(state,heights.slice(1)),a,400)
+    if(extra===5){
+      await request('save',snapshot({...state,ownedPlots:state.ownedPlots-1},heights),a,400)
+      await request('save',snapshot({...state,found:false},heights),a,400)
+      await request('save',snapshot({...state,ownedPlots:2**(8+extra)-1},heights),a,400)
+      await request('save',snapshot({...state,ownedPlots:2**(9+extra)+511},heights),a,400)
+    }
+    if(extra>1){
+      const remote=snapshot({...state,ownedPlots:511+2**(8+extra)},heights)
+      base=(await request('save',remote,a)).data.cloud.revision
+      assert.equal((await request('save',null,a)).data.game,remote.game)
+    }
+    const next=snapshot(state,heights)
+    base=(await request('save',next,a)).data.cloud.revision
+    assert.equal((await request('save',null,a)).data.game,next.game)
+  }
+}))
+
 test('private complete saves, gzip, account isolation and optimistic concurrency',()=>withSite(async site=>{
   const request=requests(site)
   const a=(await request('register',alice)).cookie

@@ -8,7 +8,9 @@ namespace LostDrive
     {
         int RobotsTab => gear["spider"].tab;
         static readonly string[] machines = Game.ZoneUnits;
-        static readonly string[] shortNames = { "Ковш", "Укладчик", "Паук", "Дрон", "Радар", "Сборщик" };
+        static readonly string[] shortNames = {
+            "Ковш", "Укладчик", "Паук", "Дрон", "Радар", "Сборщик", "Сортировщик", "Сгребатель"
+        };
         string unit = "digbot";
 
 
@@ -21,7 +23,8 @@ namespace LostDrive
 
         bool Stopped(string id) => id switch {
             "digbot" => s.digbot.off, "stacker" => s.stacker.off, "spider" => s.spider.off,
-            "drone" => s.drone.off, "robot" => s.robotOff, _ => s.radar.off
+            "drone" => s.drone.off, "robot" => s.robotOff,
+            "sortbot" or "piler" => g.Hauler(id).off, _ => s.radar.off
         };
 
         void SwitchUnit()
@@ -34,6 +37,10 @@ namespace LostDrive
                 case "drone": s.drone.off = !s.drone.off; break;
                 case "radar": s.radar.off = !s.radar.off; break;
                 case "robot": s.robotOff = !s.robotOff; break;
+                case "sortbot": case "piler":
+                    var bot=g.Hauler(unit);
+                    bot.off=!bot.off;
+                    break;
             }
             Save();
         }
@@ -41,6 +48,7 @@ namespace LostDrive
         string FleetStatus()
         {
             if(!g.PowerReady(unit))return s.power.grid>0?"Заряжается":"Нужна зарядка";
+            if(Game.IsHauler(unit))return g.HaulerStatus(unit);
             if (unit=="drone" && s.drone.Loaded) return s.drone.section<0?"В приёмку":"На ленту №"+(s.drone.section+1);
             if (unit=="stacker" && s.stacker.Loaded) return g.StackerStatus;
             if (Stopped(unit)) return "Выключен";
@@ -65,20 +73,32 @@ namespace LostDrive
         }
 
         static string Metric(float n) => n.ToString("0.#").Replace('.',',');
+        // A hauler always has a drop site, even with unrestricted collection.
+        // Only the original roaming collector clears its site altogether.
+        static bool WholeYard(string id,int size) => Game.IsHauler(id)&&size==2;
+        string ZoneExtent(string id,int size) => WholeYard(id,size)?"Вся свалка":Game.Metres(g.ZoneRadius(id,size));
         string Reach() => unit switch {
             "digbot" => "Стрела "+Metric(g.DigbotReach)+" м",
             "stacker" => "До ленты "+g.StackerReach+" м",
             "radar" => "Радиус "+g.RadarReach+" м",
             "spider" => "Радиус "+g.SpiderReach+" м",
             "robot" => "Скорость "+Metric(2.9f*g.RobotSpeed)+" м/с",
+            "sortbot" or "piler" => WholeYard(unit,g.ZoneSize(unit))?"Вся свалка":"Радиус "+ZoneExtent(unit,g.ZoneSize(unit)),
             _ => "Радиус "+g.DroneReach+" м"
         };
+        string HaulerStats()
+        {
+            var bot=g.Hauler(unit);
+            string load=bot.Loaded?"  ·  Груз  "+sizes[bot.cargo.kind].name:"";
+            return "Рейсов "+bot.delivered+load;
+        }
         string Stats() => unit switch {
             "digbot" => "Ковшей "+s.digbot.loads+"  ·  Перенёс "+Metric(s.digbot.moved)+" м³",
             "stacker" => "Рейсов "+s.stacker.delivered+"  ·  Доход "+Cash(s.stacker.earned),
             "spider" => "Мешков "+s.spider.bags+"  ·  Ждут "+g.WaitingBags+"/"+Game.BagLimit,
             "drone" => "Рейсов "+s.drone.delivered+"  ·  Доход "+Cash(s.drone.earned),
             "robot" => "Продаёт без ленты",
+            "sortbot" or "piler" => HaulerStats(),
             _ => g.RadarSignal!=null?"Глубина "+Metric(Max(0,g.ground.Get(g.RadarSignal.x,g.RadarSignal.z)-g.RadarSignal.y))+" м":"Импульс каждые "+g.ScanTime+" с"
         };
 
@@ -108,8 +128,9 @@ namespace LostDrive
             float w=Min(W-28,504), x=(W-w)/2;
             Card(new Rect(x,14,w,69),Panel,17);
             Icon(unit,x+10,24,47);
-            Text(new Rect(x+66,21,w-148,26),gear[unit].name,compact?16:18,Cream,true);
-            Text(new Rect(x+66,46,w-135,27),FleetStatus(),16,Mint);
+            string name=gear[unit].name,status=FleetStatus();
+            Text(new Rect(x+66,21,w-165,26),name,FitTitle(name,w-165,compact?16:18),Cream,true);
+            Text(new Rect(x+66,46,w-165,27),status,FitTitle(status,w-165,16),Mint);
             Text(new Rect(x+w-99,26,85,44),Cash(g.money),17,Gold,true,TextAnchor.MiddleRight);
             float y=H-64;
             string next=NextCamera();
@@ -122,30 +143,34 @@ namespace LostDrive
             if(Button(new Rect(x+w-each,y,each,47),"К игроку",null,false,true,size))Show("");
         }
 
-        void FleetCards(float height)
+        void FleetCards(float height,bool twoRows)
         {
-            float gap=SlimShop?5:ShortShop?7:10;
-            float span=(width-(machines.Length-1)*gap)/machines.Length;
-            bool side=ShortShop&&span>=108;
+            // Keep both rows in reading order. The selected unit and its
+            // controls stay in view when switching between the eight cards.
+            float gap=SlimShop?5:twoRows||ShortShop?7:10;
+            int columns=twoRows?(machines.Length+1)/2:machines.Length;
+            float span=(width-(columns-1)*gap)/columns;
+            float tileH=twoRows?(height-gap)/2:height;
+            bool side=tileH<90 && span>=128;
             for(int i=0;i<machines.Length;i++)
             {
                 string id=machines[i];
                 bool active=unit==id, own=g.Has(id), gated=!own&&g.LevelLocked(id);
-                var tile=Row(0,height,i*(span+gap),span);
+                var tile=Row((i/columns)*(tileH+gap),tileH,(i%columns)*(span+gap),span);
                 bool over=!mobile&&tile.Contains(Event.current.mousePosition);
                 Card(tile,active?Gold:over?Mint:Edge,12);
                 var inside=Inset(tile,active?3:1);
                 Box(inside,ShopBody,10);
-                float labelH=span<90?36:44;
+                float labelH=tileH<72?32:tileH<100||span<90?34:44;
                 var picture=new Rect(inside.x,inside.y,inside.width,
-                    side?inside.height-6:inside.height-labelH+3);
+                    side?inside.height:inside.height-labelH+3);
                 Stamp(picture,active?52:gated?54:own?48:50,Color.white,496,240);
-                if(side)picture.width=Min(inside.width*.47f,82);
+                if(side)picture.width=Min(inside.width*.38f,82);
                 ProductArt(id,picture,over?1.08f:1);
                 float x=side?picture.xMax:inside.x;
                 float y=side?inside.center.y-labelH/2:inside.yMax-labelH;
                 float w=inside.xMax-x;
-                int size=w<75?11:w<107?13:15;
+                int size=labelH<44||w<107?13:15;
                 Center(new Rect(x,y,w,labelH*.53f),shortNames[i],FitTitle(shortNames[i],w-2,size),active?Gold:Cream);
                 string tag=own?(Stopped(id)?"Выкл.":g.Level(id)+" / 4"):
                     gated?(w<90?"С ур. "+Progression.RequiredLevel(id):UnlockCaption(id)):Cash(gear[id].price);
@@ -157,19 +182,20 @@ namespace LostDrive
 
         void FleetShop(float bodyH)
         {
-            bool slim=SlimShop, low=ShortShop;
+            bool slim=SlimShop, low=bodyH<420;
             float gap=low?8:slim?10:14, pad=low?9:slim?12:16;
-            float cards=low?Min(96,bodyH*.275f):slim?Min(116,bodyH*.22f):Min(174,bodyH*.30f);
+            bool twoRows=!low&&width<720;
+            float cards=low?Min(96,bodyH*.275f):Min(twoRows?166:174,bodyH*.30f);
             float footer=low?55:slim?124:width<710?108:86;
             float controls=low?39:slim?43:46;
-            FleetCards(cards);
+            FleetCards(cards,twoRows);
             var panelRect=Row(cards+gap,bodyH-cards-footer-2*gap);
             Box(panelRect,ShopBody,16);
 
             var item=gear[unit];
             bool own=g.Has(unit), gated=!own&&g.LevelLocked(unit), prerequisite=!own&&NeedsProduct(unit);
             float pictureW=slim?Min(130,width*.3f):Min(width*.33f,panelRect.height*1.24f);
-            float pictureH=slim?Min(96,panelRect.height*.43f):panelRect.height-2*pad;
+            float pictureH=slim?Min(87,panelRect.height*.35f):panelRect.height-2*pad;
             var art=new Rect(left+pad,panelRect.y+pad,pictureW,pictureH);
             Stamp(art,own?48:gated?54:50,Color.white,496,240);
             RewardArt(unit,art);
@@ -184,8 +210,10 @@ namespace LostDrive
             if(slim)
             {
                 Text(new Rect(tx,y,tw,28),item.name,title,Cream,true);
-                Text(new Rect(tx,y+28,tw,24),price,16,own?Mint:Gold,true);
-                Text(new Rect(tx,y+52,tw,24),Reach(),14,Faint,true);
+                float beside=pictureH<76?(own?54:83):0;
+                Text(new Rect(tx,y+28,beside>0?beside:tw,24),price,16,own?Mint:Gold,true);
+                string reach=Reach();
+                Text(new Rect(tx+beside,y+(beside>0?28:52),tw-beside,24),reach,FitTitle(reach,tw-beside,14),Faint,true);
                 y=art.yMax+2;
             }
             else
@@ -202,11 +230,13 @@ namespace LostDrive
                 float statusH=infoH*.48f;
                 string charge=CeilToInt(g.LevelOf(unit))+"%";
                 string status=FleetStatus();
+                bool tight=infoH<68;
                 Text(new Rect(x,y,w-77,statusH),status,FitTitle(status,w-77,font),off?Rose:Mint,true);
-                if(Button(new Rect(x+w-73,y+(statusH-33)/2,73,33),charge,"energy",false,true,13))
+                if(Button(new Rect(x+w-73,y+((tight?infoH:statusH)-33)/2,73,33),charge,"energy",false,true,13))
                 {OpenPower(1);return;}
-                Text(new Rect(x,y+statusH,w,infoH-statusH),Stats()+(slim?"":"   ·   "+Reach()),
-                    font,Faint,false,TextAnchor.MiddleLeft,true);
+                float statsW=tight?w-77:w;
+                string stats=Stats()+(slim?"":"   ·   "+Reach());
+                Text(new Rect(x,y+statusH,statsW,infoH-statusH),stats,FitTitle(stats,statsW,font),Faint);
                 float col=(w-16)/3;
                 int size=col<112?13:col<146?15:16;
                 if(Button(new Rect(x,actionY,col,controls),off?"Включить":"Отключить",null,off,true,size)) SwitchUnit();
@@ -233,27 +263,28 @@ namespace LostDrive
                     return;
                 }
             }
-            FleetShopFooter(bodyH-footer,footer,controls,own);
+            FleetShopFooter(bodyH-footer,footer,controls,own,low);
         }
 
-        void FleetShopFooter(float y,float height,float controls,bool own)
+        void FleetShopFooter(float y,float height,float controls,bool own,bool low)
         {
             bool fleet=g.HasFleet;
             bool signal=own&&unit=="radar"&&g.RadarSignal!=null;
-            bool beside=ShortShop||(!SlimShop&&width>=710);
+            bool beside=low||(!SlimShop&&width>=710);
             float buttonsW=beside?(fleet?Min(width*.43f,354):207):width;
             float descW=beside?width-buttonsW-14:width;
             float textH=beside?height:height-controls-5;
-            float titleH=ShortShop?21:25;
+            float titleH=low?21:25;
             Pos site=own?g.WorkSite(unit):null;
-            string title=own?(site==null?"Вся свалка":"Зона в "+RoundToInt(Pos.Dist(p,site))+" м от тебя  ·  радиус "+
-                Game.Metres(g.ZoneRadius(unit,g.ZoneSize(unit)))):"Как пользоваться";
-            Text(Row(y,titleH,0,descW),title,FitTitle(title,descW,ShortShop?15:17),own?YardMap.ZoneColor(unit):Mint,true);
+            int sizeIndex=g.ZoneSize(unit);
+            string title=own?(site==null?"Вся свалка":"Зона в "+RoundToInt(Pos.Dist(p,site))+" м от тебя  ·  "+
+                (WholeYard(unit,sizeIndex)?"Вся свалка":"радиус "+ZoneExtent(unit,sizeIndex))):"Как пользоваться";
+            Text(Row(y,titleH,0,descW),title,FitTitle(title,descW,low?15:17),own?YardMap.ZoneColor(unit):Mint,true);
             string hint=own&&unit=="stacker"&&g.StackerStatus=="Нет доступной ленты"?
                 "Выбери место ближе к подключённой ленте.":signal?"Построй маршрут к сигналу георадара.":ToolGuide.Hint(unit,mobile);
-            GuideText(Row(y+titleH,textH-titleH,0,descW),hint,ShortShop||SlimShop?14:16);
+            GuideText(Row(y+titleH,textH-titleH,0,descW),hint,low||SlimShop?14:16);
             float row=y+(beside?(height-controls)/2:height-controls);
-            int size=ShortShop||SlimShop?14:16;
+            int size=low||SlimShop?14:16;
             if(!fleet)
             {
                 if(Button(Row(row,controls,width-buttonsW,buttonsW),mobile?"Улучшения":"Улучшения   U","upgrade",false,true,size))

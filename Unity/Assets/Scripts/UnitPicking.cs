@@ -86,6 +86,7 @@ namespace LostDrive
             return id switch {
                 "digbot" => excavating?.Actor, "stacker" => stacking?.Actor,
                 "spider" => walker?.Actor, "drone" => copter?.Actor,
+                "sortbot" => sorterRig?.Actor, "piler" => pilerRig?.Actor,
                 "radar" => surveying?.Actor,
                 "robot" when buildings.TryGetValue(id, out var robot) => robot,
                 _ => null
@@ -98,6 +99,7 @@ namespace LostDrive
             if (!actor || !actor.gameObject.activeInHierarchy) return Vector3.zero;
             float height = id switch {
                 "arm" => 2.85f, "drone" => .52f, "spider" => .83f,
+                "sortbot" => .88f, "piler" => .78f,
                 "radar" => 2.61f, "robot" => 1.71f, _ => 2.12f
             };
             return actor.position + Vector3.up*height;
@@ -173,7 +175,11 @@ namespace LostDrive
                     }
                     if (!skin.renderer.enabled) continue;
                     if (skin.renderer.bounds.IntersectRay(ray)) t = skin.Hit(ray, t);
-                    float y = id switch { "drone" => 0, "spider" => .12f, "radar" => 1.45f, _ => 1f };
+                    if (id == "sortbot") t = RigidHit(sorterRig.Payload, ray, t);
+                    if (id == "piler") t = RigidHit(pilerRig.Payload, ray, t);
+                    float y = id switch {
+                        "drone" or "sortbot" or "piler" => 0, "spider" => .12f, "radar" => 1.45f, _ => 1f
+                    };
                     center = actor.position + Vector3.up*y;
                 }
 

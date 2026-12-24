@@ -219,6 +219,8 @@ async function transfer(browser,url,desktop,password,sold) {
   }
   const original=await cloud()
   assert.equal(original.state.sold,Number(sold))
+  assert.equal(original.state.ownedPlots,1)
+  assert.equal(original.state.heroDisk,0)
   const phone=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
   const writes=[],errors=[]
   phone.setDefaultTimeout(8000)
@@ -269,7 +271,8 @@ async function transfer(browser,url,desktop,password,sold) {
     const next=await cloud()
     assert.notEqual(next.checkpoint,original.checkpoint)
     assert.equal(next.parent,original.checkpoint)
-    for(const key of ['yardId','seed','player','sold','inventory','income','cost','upgrades'])
+    for(const key of ['yardId','seed','player','sold','inventory','income','cost','upgrades',
+      'ownedPlots','soldAtPurchase','heroDisk'])
       assert.deepEqual(next.state[key],original.state[key],key)
     assert(next.heights.every((value,i)=>original.heights[i]===value),'Terrain changed on transfer')
     assert.deepEqual(errors,[])
@@ -318,6 +321,43 @@ async function transfer(browser,url,desktop,password,sold) {
     await rank('restore:enabled').waitFor()
     assert.equal((await cloud()).checkpoint,original.checkpoint)
     console.log('Desktop → fresh phone → phone reload → stale desktop: world, position, funds and conflict handling OK')
+
+    // Buy the farthest band first. A world over the WebGL PlayerPrefs limit
+    // must retain the four unpurchased gaps across restore, reload and sync.
+    const full=structuredClone(original)
+    full.parent=original.checkpoint
+    full.checkpoint=randomBytes(16).toString('hex')
+    const s=full.state
+    s.heroDisk=++s.serial
+    s.checkedIds.push(s.heroDisk)
+    s.found=true
+    s.ownedPlots=511|(1<<13)
+    s.bonusXp=2000
+    full.heights=[...Array(193*160).fill(0.0000012345678912345678),...original.heights]
+    full.heights[720]=3.25
+    const game=JSON.stringify(full)
+    assert(game.length>1024*1024)
+    const result=await desktop.request.post(url+'/api/save',{headers:{origin:url},data:{
+      ...writes[0],base:original.checkpoint,game,found:true,level:8,disks:s.checkedIds.length
+    }})
+    assert.equal(result.status(),200)
+    await rank('refresh').tap()
+    await rank('refresh:enabled').waitFor()
+    await rank('restore').tap()
+    await rank('confirm').tap()
+    await phone.locator('dialog').waitFor({state:'hidden'})
+    await phone.waitForTimeout(900)
+    await phone.reload()
+    await ready()
+    assert.equal(await phone.locator('#ranking').isVisible(),false)
+    await profile()
+    const restored=await cloud()
+    assert.notEqual(restored.checkpoint,full.checkpoint)
+    assert.equal(restored.state.ownedPlots,s.ownedPlots)
+    assert.equal(restored.heights.length,full.heights.length)
+    assert.equal(restored.heights[720],3.25)
+    assert.deepEqual(errors,[])
+    console.log('Expanded yard over 1 MiB restored, reloaded and synced')
   }catch(e){
     await phone.screenshot({path:out+'/phone-transfer-failure.png'})
     console.log('Transfer',errors,await rank('message').textContent(),writes.length)

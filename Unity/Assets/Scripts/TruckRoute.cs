@@ -22,6 +22,7 @@ namespace LostDrive
             {
                 this.a=a; this.b=b; this.c=c; this.d=d;
             }
+            public Bend Reversed()=>new Bend(d,c,b,a);
             public Vector2 At(float t)
             {
                 float u=1-t;
@@ -49,7 +50,6 @@ namespace LostDrive
             public Leg(float seconds, params Bend[] bends)
             {
                 this.bends=bends;
-                duration=seconds;
                 distance=new float[1+Steps*bends.Length];
                 Vector2 previous=bends[0].At(0);
                 int n=0;
@@ -65,6 +65,7 @@ namespace LostDrive
                         previous=v;
                     }
                 }
+                duration=seconds>0?seconds:Max(2,length/6.5f);
             }
             public Pose Drive(float seconds, float start, bool reverse=false)
             {
@@ -151,9 +152,101 @@ namespace LostDrive
         };
 
         const float Shift=.2f, Raise=1f, Lower=1.23f;
-        static float BackTime(int pad)=>forward[pad]==null?0:forward[pad].duration+Shift;
-        public static float DropTime(int pad)=>BackTime(pad)+reverse[pad].duration+Raise;
-        public static float EndTime(int pad)=>DropTime(pad)+Lower+exit[pad].duration;
+        static readonly Vector2 westAisle=V(-19.5f,8), eastAisle=V(3.6f,5.2f);
+        internal static bool TurningRoom(Pos at)
+        {
+            var goal=Yard(at);
+            return goal.x< -21 ? goal.y<=13 && Vector2.Distance(goal,westAisle)>=10 :
+                Vector2.Distance(goal,eastAisle)>=8;
+        }
+
+        // A field truck follows one of the two aisles around the buildings,
+        // backs to the saved point and leaves by the same side of the yard.
+        // Recreate the arc-length tables only on first use (including reload).
+        internal sealed class Route
+        {
+            readonly Leg approachLeg, backing, departure;
+            float BackTime=>approachLeg==null?0:approachLeg.duration+Shift;
+            internal float DropTime=>BackTime+backing.duration+Raise;
+            internal float EndTime=>DropTime+Lower+departure.duration;
+
+            internal Route(int pad)
+            {
+                approachLeg=forward[pad];
+                backing=reverse[pad];
+                departure=exit[pad];
+            }
+
+            internal Route(Pos site)
+            {
+                var goal=Yard(site);
+                // Long reverse turns from the west gate swing outside the
+                // fence. Use the central aisle for every northern extension.
+                bool extension=goal.y<Game.OriginalNorth;
+                bool westSide=!extension && goal.x< -21;
+                var aisle=westSide?westAisle:eastAisle;
+                var along=westSide?Vector2.left:goal.y>aisle.y?Vector2.up:Vector2.down;
+                var turn=westSide?aisle:aisle-along*4;
+                if(!westSide)
+                    approachLeg=new Leg(0,new Bend(gate,start,turn+along*5.5f,turn));
+
+                // Cross to the northwest only after passing the house.
+                bool north=extension || !westSide && goal.x<5;
+                var pivot=north?V(aisle.x,extension?-36:-14):aisle;
+                var direction=(goal-pivot).normalized;
+                var stop=goal-direction*3.9f;
+                float d=Vector2.Distance(stop,north?pivot:turn);
+                var back=new Bend(north?pivot:turn,(north?pivot:turn)+along*(d*.45f),stop-direction*(d*.4f),stop);
+                var leave=stop-direction*Min(6,d*.45f);
+                if(westSide)
+                {
+                    backing=new Leg(0,new Bend(gate,brake,approach,entry),
+                        new Bend(entry,entry+V(-3,2),V(-17,8),turn),back);
+                    departure=new Leg(0,new Bend(stop,leave,V(-20,13.33f),V(-26,17.33f)),
+                        new Bend(V(-26,17.33f),V(-30.5f,20.33f),V(-36.5f,24.33f),street));
+                }
+                else
+                {
+                    var throughGate=new Bend(far,V(-4,5.7f),V(-9,5.32f),entry);
+                    if(north)
+                    {
+                        backing=new Leg(0,new Bend(turn,turn+along*7,pivot-along*7,pivot),back);
+                        var retrace=extension ? back.Reversed() : new Bend(stop,leave,pivot+along*Min(4,d*.4f),pivot);
+                        departure=new Leg(0,retrace,
+                            new Bend(pivot,V(3.6f,-5),V(6,5.7f),far),throughGate,exitRoad);
+                    }
+                    else
+                    {
+                        backing=new Leg(0,back);
+                        var lane=V(5+Max(0,d-15)*.09f,5.7f);
+                        departure=new Leg(0,new Bend(stop,leave,lane,far),throughGate,exitRoad);
+                    }
+                }
+            }
+
+            internal Pose Sample(float t)
+            {
+                if(t<BackTime)return approachLeg.Drive(t,0);
+                float travel=approachLeg?.length??0, drop=DropTime;
+                if(t<drop+Lower)
+                {
+                    Pose pose=backing.Drive(t-BackTime,travel,true);
+                    pose.empty=t>=drop;
+                    pose.tip=t<drop?SmoothStep(0,1,(t-drop+Raise)/Raise):SmoothStep(1,0,(t-drop-.19f)/(Lower-.19f));
+                    return pose;
+                }
+                Pose leaving=departure.Drive(t-drop-Lower,travel-backing.length);
+                leaving.empty=true;
+                return leaving;
+            }
+        }
+
+        static readonly Route[] bays={new Route(0),new Route(1),new Route(2)};
+        static Route For(Trip trip)=>trip.pad>=0?bays[trip.pad]:trip.route??=new Route(trip.site);
+        public static float DropTime(Trip trip)=>For(trip).DropTime;
+        public static float EndTime(Trip trip)=>For(trip).EndTime;
+        public static float DropTime(int pad)=>bays[pad].DropTime;
+        public static float EndTime(int pad)=>bays[pad].EndTime;
 
         public static bool Reserved(Pos at,float margin=0)
         {
@@ -174,20 +267,7 @@ namespace LostDrive
                 if(remaining>arrival.duration)return default;
                 return arrival.Drive(arrival.duration-remaining,-arrival.length);
             }
-            int pad=s.trip.pad;
-            float t=s.trip.elapsed, drop=DropTime(pad);
-            if(t<BackTime(pad))return forward[pad].Drive(t,0);
-            float travel=forward[pad]?.length??0;
-            if(t<drop+Lower)
-            {
-                Pose pose=reverse[pad].Drive(t-BackTime(pad),travel,true);
-                pose.empty=t>=drop;
-                pose.tip=t<drop?SmoothStep(0,1,(t-drop+Raise)/Raise):SmoothStep(1,0,(t-drop-.19f)/(Lower-.19f));
-                return pose;
-            }
-            Pose leaving=exit[pad].Drive(t-drop-Lower,travel-reverse[pad].length);
-            leaving.empty=true;
-            return leaving;
+            return For(s.trip).Sample(s.trip.elapsed);
         }
     }
 }

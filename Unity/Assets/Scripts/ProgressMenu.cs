@@ -91,7 +91,7 @@ namespace LostDrive
             float gridHeight=low?bottom-y:bottom-y-foot-detail-10;
             var ids=stage.items;
             bool list=ids.Length==3&&narrow;
-            int cols=list?1:ids.Length==4?2:3;
+            int cols=list?1:ids.Length==4?2:ids.Length>6 && !narrow?4:3;
             int rows=(ids.Length+cols-1)/cols;
             float cellH=(gridHeight+gap)/rows;
             for(int i=0;i<ids.Length;i++)
@@ -137,7 +137,7 @@ namespace LostDrive
             var r=Inset(box,11);
             Text(new Rect(r.x,r.y-3,r.width-88,25),title,FitTitle(title,r.width-90,small?16:18),Cream,true);
             Text(new Rect(r.xMax-89,r.y-3,89,25),price,small?13:15,owned?Mint:Gold,true,TextAnchor.MiddleRight);
-            GuideText(new Rect(r.x,r.y+21,r.width,r.height-65),ToolGuide.Hint(id,mobile),small?15:16);
+            GuideText(new Rect(r.x,r.y+21,r.width,r.height-65),ToolGuide.Hint(id,mobile,s.heroDisk!=0),small?15:16);
             var action=new Rect(r.x,r.yMax-40,r.width,40);
             if(locked)
             {

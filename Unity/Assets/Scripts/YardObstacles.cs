@@ -133,9 +133,9 @@ namespace LostDrive
                     Conveyor.Degrees(Conveyor.Turns(g,i))).Push(g,ref pos,radius,
                         Conveyor.Raised(g,i)?Conveyor.Opening:0);
             }
-            if(pos.x < -46 || pos.x > 46 || pos.y < -50 || pos.y > 24)
+            if(pos.x < -46 || pos.x > 46 || pos.y < g.North || pos.y > 24)
             {
-                pos.x=Clamp(pos.x,-46,46);pos.y=Clamp(pos.y,-50,24);
+                pos.x=Clamp(pos.x,-46,46);pos.y=Clamp(pos.y,g.North,24);
                 moved=true;
             }
             return moved;

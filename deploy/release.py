@@ -60,7 +60,7 @@ def stamp():
     (ROOT / MANIFEST).write_text(json.dumps(manifest, indent=2) + '\n')
 
 
-def prepare(read, target, revision=None):
+def prepare(read, target, revision=None, *, include_privacy=True):
     manifest = json.loads(read(MANIFEST))
     if revision is None:
         require(source_digest() == manifest['source'],
@@ -80,7 +80,7 @@ def prepare(read, target, revision=None):
             (target / path).write_bytes(data)
             (target / (path + '.gz')).write_bytes(gzip.compress(data, compresslevel=6, mtime=0))
     (target / 'index.html').write_text(html, encoding='utf-8')
-    for name in EXTRAS:
+    for name in EXTRAS + (('privacy.html',) if include_privacy else ()):
         payload = read('public/' + name)
         require(payload, 'Empty public file: ' + name)
         (target / name).write_bytes(payload)
@@ -142,7 +142,9 @@ def publish():
         dest = releases / revision
         if not dest.exists():
             stage = Path(temp) / 'site'
-            prepare(lambda path: git('cat-file', 'blob', revision + ':' + path), stage, revision)
+            # The installed publisher also supports commits predating the Android policy.
+            privacy = bool(git('ls-tree', '--name-only', revision, '--', 'public/privacy.html'))
+            prepare(lambda path: git('cat-file', 'blob', revision + ':' + path), stage, revision, include_privacy=privacy)
             stage.rename(dest)
         previous = os.readlink(releases / 'current')
         point_to(releases, revision)

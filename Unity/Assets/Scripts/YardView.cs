@@ -18,7 +18,7 @@ namespace LostDrive
         public Piece selected,hovered;
         public bool WatchingBike=>watchBike&&g.s.foodTrip.riding&&g.s.foodTrip.elapsed<CourierRoute.Outbound+2.55f;
         public bool ShowingDelivery => WatchingBike || follow && g.s.hasTrip &&
-            g.s.trip.elapsed<TruckRoute.DropTime(g.s.trip.pad)+2.2f;
+            g.s.trip.elapsed<TruckRoute.DropTime(g.s.trip)+2.2f;
         readonly GroundView terrain;
         readonly Models models;
         public readonly Camera cam;
@@ -55,7 +55,7 @@ namespace LostDrive
             if (input.sqrMagnitude < .0001f) return;
             var delta = Quaternion.Euler(0,angle,0) * new Vector3(input.x,0,input.y);
             var next = center + delta * (12f * Min(dt,.08f));
-            var at = PlacementPan.Constrain(new Vector2(next.x,-next.z));
+            var at = PlacementPan.Constrain(new Vector2(next.x,-next.z),g.North);
             next = new Vector3(at.x,center.y,-at.y);
             if (next == center) return;
             cam.transform.position += next-center;
@@ -124,7 +124,13 @@ namespace LostDrive
             sand=new Material(mat); sand.SetColor("_Tint",new Color32(236,166,99,255));
             tread=new Material(mat); tread.SetColor("_Tint",new Color32(152,94,64,255));
             center=g.p.At(g.p.y)+Vector3.forward*1.6f;
+            // Reuse the deck's scratch buffers after its upload. Reserve space
+            // for six hard-edged faces per fragment even in a yard without belts.
+            vertices.Capacity=colors.Capacity=shards.Length*24;
+            triangles.Capacity=shards.Length*36;
+            sliding=LineMesh("Sliding scrap",mat);
             g.dust=Dust;
+            g.slide=Slide;
             Frame(0);
         }
         Transform Chip(Material m)
@@ -177,6 +183,127 @@ namespace LostDrive
                 dustIndex=(dustIndex+1)%flecks.Length;
             }
         }
+
+        // One bounded batch of visual chips. Ground.Transfer has already moved
+        // their volume, so they never become collectible pieces or change a save.
+        struct Shard
+        {
+            public Vector3 position,velocity,extent;
+            public Vector2 landing;
+            public Quaternion rotation;
+            public float spin,settling,glide;
+            public Color32 tint;
+            public bool bounced;
+        }
+        readonly Mesh sliding;
+        readonly Shard[] shards=new Shard[48];
+        const float ShardGravity=13f, SettleTime=.19f;
+        int shardCount;
+        // Painted metal, timber and rubble from the heap palette.
+        static readonly int[] shardColors={
+            0x3f7394,0x609e96,0xc5c8c8,0xfce6b0,0xe7a335,0xca5c42,
+            0x484358,0x908e9d,0xdca15e,0xb57d52,0xcd8662,0x777483
+        };
+        bool ShardVisible(Vector3 at)
+        {
+            var v=cam.WorldToViewportPoint(at);
+            return v.z>0 && v.z<cam.farClipPlane && v.x>-.025f && v.x<1.025f && v.y>-.025f && v.y<1.025f;
+        }
+        void Slide(float x,float z,float y,float dx,float dz)
+        {
+            if(shardCount==shards.Length)return;
+            var source=new Vector3(x,y+.16f,-z);
+            if(!ShardVisible(source))return;
+            var offset=new Vector3(dx,0,-dz);
+            float distance=offset.magnitude;
+            if(distance<.001f)return;
+            var downhill=offset/distance;
+            var axle=Vector3.Cross(Vector3.up,downhill);
+            ref var f=ref shards[shardCount++];
+            f.position=source+axle*Random.Range(-.11f,.11f);
+            f.glide=0;
+            if(distance>Ground.Cell)
+            {
+                // Spill over a roller: brake horizontally as the chip falls
+                // towards the actual receiving cell. Even with a deep pit on
+                // the far side, leave at most 10 cm of travel by the time
+                // the chip has dropped 30 cm below its starting height.
+                float drop=Max(0,y-g.ground.Get(x+dx,z+dz));
+                float lift=Random.Range(2.2f,2.8f)+distance*.2f;
+                float FallTime(float h)=>(lift+Sqrt(lift*lift+2*ShardGravity*h))/ShardGravity;
+                f.glide=Min(FallTime(drop),FallTime(.3f)/(1-Sqrt(.1f/distance)));
+                f.landing=new Vector2(x+dx,-z-dz);
+                f.velocity=Vector3.up*lift;
+            }
+            else
+                f.velocity=downhill*Random.Range(1.1f,2.1f)+axle*Random.Range(-.29f,.29f)+
+                    Vector3.up*Random.Range(.33f,1.16f);
+            f.extent=new Vector3(Random.Range(.09f,.225f),Random.Range(.028f,.082f),Random.Range(.074f,.152f));
+            f.rotation=Quaternion.LookRotation(downhill)*Quaternion.Euler(Random.Range(0,180),0,Random.Range(-42,42));
+            f.spin=Random.Range(420f,780f);
+            int rgb=shardColors[Random.Range(0,shardColors.Length)];
+            f.tint=new Color32((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,255);
+            f.settling=0;
+            f.bounced=false;
+        }
+        void SlideFrame(float dt)
+        {
+            if(shardCount==0)return;
+            for(int i=shardCount-1;i>=0;i--)
+            {
+                ref var f=ref shards[i];
+                if(!ShardVisible(f.position) || f.settling>0 && f.settling<=dt)
+                {
+                    shards[i]=shards[--shardCount];
+                    continue;
+                }
+                if(f.settling>0)f.settling-=dt;
+                else
+                {
+                    if(f.glide>0)
+                    {
+                        float t=Min(1,dt/f.glide);
+                        f.position.x=Lerp(f.position.x,f.landing.x,t*(2-t));
+                        f.position.z=Lerp(f.position.z,f.landing.y,t*(2-t));
+                        f.glide-=dt;
+                    }
+                    f.position+=f.velocity*dt-Vector3.up*(.5f*ShardGravity*dt*dt);
+                    f.velocity.y-=ShardGravity*dt;
+                    f.rotation*=Quaternion.Euler(f.spin*dt,0,0);
+                }
+                // Test the lowest corner of the rotating chip against the
+                // live slope. The upper face is narrower than the base.
+                var x=f.rotation*Vector3.right*f.extent.x;
+                var y=f.rotation*Vector3.up*f.extent.y;
+                var z=f.rotation*Vector3.forward*f.extent.z;
+                float support=Max(y.y+Abs(x.y)+Abs(z.y),-y.y+Max(.7f*x.y,-x.y)+Max(z.y,-.6f*z.y));
+                float floor=g.ground.Get(f.position.x,-f.position.z);
+                if(f.settling==0 && f.position.y<=floor+support)
+                {
+                    f.position.y=floor+support;
+                    if(!f.bounced && f.velocity.y< -1.7f)
+                    {
+                        f.bounced=true;
+                        f.velocity*=.64f;
+                        f.velocity.y=Min(1.35f,-.46f*f.velocity.y);
+                        f.spin*=.62f;
+                    }
+                    else if(f.velocity.y<=0)f.settling=SettleTime;
+                }
+                float scale=f.settling>0?f.settling/SettleTime:1;
+                if(f.settling>0)f.position.y=floor+support*scale;
+                ShardFaces(f.position,x*scale,y*scale,z*scale,f.tint);
+            }
+            UploadLine(sliding);
+        }
+        void ShardFaces(Vector3 p,Vector3 x,Vector3 y,Vector3 z,Color32 tint)
+        {
+            var a=p-x-y-z; var b=p+x-y-z; var c=p+x-y+z; var d=p-x-y+z;
+            var e=p-.7f*x+y-z; var f=p+x+y-z; var h=p+x+y+.6f*z; var k=p-.7f*x+y+.6f*z;
+            PanelFace(a,b,c,d,tint); PanelFace(e,k,h,f,tint);
+            PanelFace(a,e,f,b,tint); PanelFace(b,f,h,c,tint);
+            PanelFace(c,h,k,d,tint); PanelFace(d,k,e,a,tint);
+        }
         public Pos Point(Vector2 pixel)
         {
             var ray=cam.ScreenPointToRay(pixel);
@@ -206,8 +333,15 @@ namespace LostDrive
             truck.gameObject.SetActive(pose.visible);
             if(!pose.visible)return;
             models.AnimateTruck(pose);
-            truck.SetPositionAndRotation(new Vector3(pose.x,g.ground.Get(pose.x,pose.z),-pose.z),
-                Quaternion.Euler(0,-pose.yaw*Rad2Deg,0));
+            float y=g.ground.Get(pose.x,pose.z), slope=0;
+            if(s.hasTrip && s.trip.pad<0)
+            {
+                float dx=1.6f*Sin(pose.yaw), dz=1.6f*Cos(pose.yaw);
+                float front=g.ground.Get(pose.x+dx,pose.z+dz), rear=g.ground.Get(pose.x-dx,pose.z-dz);
+                y=Max(y,(front+rear)*.5f);
+                slope=Atan2(front-rear,3.2f)*Rad2Deg;
+            }
+            truck.SetPositionAndRotation(new Vector3(pose.x,y,-pose.z),Quaternion.Euler(slope,-pose.yaw*Rad2Deg,0));
         }
         // Cumulative cargo meshes live in cart-local space, including its
         // pitch on slopes. No physical scrap or extra save records are created.
@@ -354,7 +488,7 @@ namespace LostDrive
                 float height=Max(16,pxPerM*bounds.extents.y*.8f+width*.52f);
                 var d=pixel-c;
                 float cost=d.x*d.x/(width*width)+d.y*d.y/(height*height);
-                if(cost<best&&g.Lit(item)){best=cost;hit=item;}
+                if(cost<best&&g.OwnsLand(item)&&g.Lit(item)){best=cost;hit=item;}
             }
             return hit;
         }
@@ -366,7 +500,7 @@ namespace LostDrive
             float distance=Pos.Dist(item,g.p);
             int level=ShowingDelivery || item.buried || item.id==g.s.held ? 0 :
                 item==selected?4 : rare&&distance<12?3 : item==hovered?2 : distance<6f?1:0;
-            if(level>0&&!g.Lit(item))level=0;
+            if(level>0&&(!g.OwnsLand(item)||!g.Lit(item)))level=0;
             if(lit.TryGetValue(item.id,out int last) && last==level)return;
             if(last==0&&level==0)return;
             lit[item.id]=level;
@@ -482,6 +616,7 @@ namespace LostDrive
             Lighting();
             if(!keepCamera)FollowCamera(dt);
             Pieces();
+            SlideFrame(dt);
             for(int i=0;i<flecks.Length;i++)
             {
                 ref Fleck f=ref flecks[i];
@@ -513,7 +648,7 @@ namespace LostDrive
             float intro=WatchingBike?1-Ease(s.foodTrip.elapsed/2.65f):0;
             if(fleetCamera!=null)
             {
-                float y=fleetCamera==s.drone?s.drone.y-.65f:g.ground.Get(fleetCamera.x,fleetCamera.z)+1.2f;
+                float y=fleetCamera==s.drone?s.drone.y-.65f:fleetCamera is HaulerUnit bot?bot.y-.65f:g.ground.Get(fleetCamera.x,fleetCamera.z)+1.2f;
                 dest=fleetCamera.At(y);
             }
             else if(WatchingBike)
@@ -523,7 +658,7 @@ namespace LostDrive
                 dest=Vector3.Lerp(dest,bike.At(g.ground.Get(bike.x,bike.z)+.83f)+flat*(.35f+intro*1.32f),w);
             }
             else if(follow&&s.hasTrip)
-                dest=Vector3.Lerp(dest,truck.position+truck.forward*1.5f,1-Ease((s.trip.elapsed-TruckRoute.DropTime(s.trip.pad)-1.1f)/1.5f));
+                dest=Vector3.Lerp(dest,truck.position+truck.forward*1.5f,1-Ease((s.trip.elapsed-TruckRoute.DropTime(s.trip)-1.1f)/1.5f));
             // Keep lateral input responsive while filtering the short vertical
             // oscillations that come from individual triangles on the heaps.
             float cameraY=dt==0?dest.y:Lerp(center.y,dest.y,1-Exp(-dt*(follow?4:8)));
@@ -537,6 +672,8 @@ namespace LostDrive
         }
         public void Dispose()
         {
+            g.slide-=Slide;
+            Object.Destroy(sliding);
             EndCheer();
             DisposeFleet();
             DisposePlant();
