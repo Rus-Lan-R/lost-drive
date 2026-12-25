@@ -15,6 +15,7 @@ namespace LostDrive
         Font bold,body;
         GUIStyle label;
         float W,H,scale=1;
+        Rect uiArea,previousArea;
         bool compact=>W<760;
         bool Paint=>Event.current.type==EventType.Repaint;
         readonly Dictionary<string,Texture2D> icons=new Dictionary<string,Texture2D>();
@@ -28,13 +29,23 @@ namespace LostDrive
         }
         void Layout()
         {
-            scale=Max(.1f,Min(Screen.width/390f,Screen.height/620f,Max(1,Screen.height/880f)));
+            uiArea=new Rect(0,0,Max(1,Screen.width),Max(1,Screen.height));
+#if UNITY_ANDROID && !UNITY_EDITOR
+            // Keep the yard full-bleed but inset both controls and hit testing.
+            var safe=Screen.safeArea;
+            if(safe.width>0 && safe.height>0)uiArea=safe;
+#endif
+            float w=uiArea.width,h=uiArea.height;
+            scale=Max(.1f,Min(w/390f,h/620f,Max(1,h/880f)));
             if(mobile&&(panel==""||WideFood||WideShop||panel=="progress"||panel=="achievements"||panel=="victory"||panel=="unit"||panel=="worksite"||panel=="computer"))
                 scale=Screen.width>Screen.height
-                    ?Min(Screen.width/780f,Screen.height/400f)
-                    :Min(Screen.width/390f,Screen.height/720f);
-            W=Screen.width/scale; H=Screen.height/scale;
+                    ?Min(w/780f,h/400f)
+                    :Min(w/390f,h/720f);
+            W=w/scale; H=h/scale;
         }
+        // Touch and camera coordinates start at the bottom left, IMGUI at the top left.
+        Vector2 UiPoint(Vector2 pixel)=>new Vector2((pixel.x-uiArea.x)/scale,H-(pixel.y-uiArea.y)/scale);
+        Vector2 ScreenPoint(Vector2 ui)=>uiArea.position+new Vector2(ui.x,H-ui.y)*scale;
         void Box(Rect r,Color c,float radius=12)
         {
             if(Paint)GUI.DrawTexture(r,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,c,0,radius);
@@ -69,7 +80,7 @@ namespace LostDrive
             if(Paint&&panel=="")controls.Add(r);
             return GUI.Button(r,GUIContent.none,GUIStyle.none);
         }
-        bool Button(Rect r,string str="",string icon=null,bool primary=false,bool enabled=true,int size=16)
+        bool Button(Rect r,string str="",string icon=null,bool primary=false,bool enabled=true,int size=16,string cue="click")
         {
             bool over=!mobile&&r.Contains(Event.current.mousePosition);
             Color c=enabled?(primary?Gold:Tile):Rgb(0x1c3439);
@@ -84,7 +95,7 @@ namespace LostDrive
             }
             Center(text,str,size,!enabled?Faint:primary?Ink:Cream);
             if(!Hit(r)||!enabled)return false;
-            sounds.Play("click");
+            sounds.Play(cue);
             return true;
         }
         Vector2 Project(Vector3 v)=>UiPoint(view.cam.WorldToScreenPoint(v));
@@ -526,7 +537,10 @@ namespace LostDrive
             Layout();
             if(label==null) label=new GUIStyle(GUIStyle.none){clipping=TextClipping.Clip,richText=false};
             var old=GUI.matrix;
-            GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
+            var matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
+            matrix.m03=uiArea.x;
+            matrix.m13=Screen.height-uiArea.yMax;
+            GUI.matrix=matrix;
             if(Paint)controls.Clear();
             if(panel=="progress")ProgressPanel();
             else if(panel=="unit")UnitControls();

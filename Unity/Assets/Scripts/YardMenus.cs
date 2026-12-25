@@ -40,6 +40,9 @@ namespace LostDrive
                 case "contract":title="Договор";height=546;break;
                 case "journal":title="Дело о пропаже";height=551;break;
                 case "reset":title="Новая свалка";height=249;break;
+#if UNITY_ANDROID && !UNITY_EDITOR
+                case "privacy":title="Конфиденциальность";height=524;break;
+#endif
                 default:title="Пауза";height=582;break;
             }
             float cardWidth=Min(W-22,WideFood?750:640);
@@ -52,7 +55,7 @@ namespace LostDrive
             {OpenLand();return;}
             if(panel=="food"||panel=="upgrades"||panel=="upgrade"||panel=="land")
                 Text(new Rect(left+width-174,card.y+12,121,42),Cash(g.money),17,Gold,true,TextAnchor.MiddleRight);
-            if(Button(new Rect(card.xMax-55,card.y+11,40,40),"","close")){Show(panel=="locate"?"place":"");return;}
+            if(Button(new Rect(card.xMax-55,card.y+11,40,40),"","close")){Show(panel=="locate"?"place":panel=="privacy"?"pause":"");return;}
             switch(panel)
             {
                 case "food":FoodMenu();break;
@@ -64,6 +67,17 @@ namespace LostDrive
                 case "truck":TruckPanel();break;
                 case "contract":Contracts();break;
                 case "journal":Journal();break;
+#if UNITY_ANDROID && !UNITY_EDITOR
+                case "privacy":
+                    Line(0,"Lost Drive  ·  Android",18,32,true);
+                    Line(37,"Игра сохраняет прогресс и настройки только на этом устройстве. Аккаунт не нужен.",17,82);
+                    Line(120,"Мы не собираем и не передаём личные данные игроков.",17,68);
+                    Line(189,"Чтобы удалить все сохранения и настройки, очисти данные Lost Drive в настройках Android.",17,87);
+                    Line(279,"Связаться с Ruslan_Rodionov можно через страницу Lost Drive в Google Play.",17,82);
+                    if(Button(Row(377,48),"Открыть политику в браузере",null,true))
+                        Application.OpenURL("https://lost-drive.warnify.org/privacy.html");
+                    break;
+#endif
                 case "reset":
                     Line(0,"Текущая свалка, все покупки и находки будут удалены. Начать заново?",18,85);
                     if(Half(109,false,"Отмена",true))Show("pause");
@@ -271,6 +285,9 @@ namespace LostDrive
                 return;
             }
             if(Button(Row(222,43,0,half),mobile?"Уровни и подсказки":"Уровни и подсказки    I",compact?null:"info",false,true,compact?14:16)){OpenProgress();return;}
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            if(Half(222,false,"Уровни и подсказки")){OpenProgress();return;}
+            if(Half(222,true,"Приватность")){Show("privacy");return;}
 #else
             if(Button(Row(222,43),mobile?"Уровни и подсказки":"Уровни и подсказки    I","info")){OpenProgress();return;}
 #endif

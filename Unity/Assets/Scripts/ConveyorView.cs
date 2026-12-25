@@ -25,7 +25,8 @@ namespace LostDrive
             bool outlet=preview!=null && i==(outletIndex>=0?outletIndex:index);
             bool redirect=outlet && (reconnect==Conveyor.Local ||
                 (reconnect>=0 && (reconnect<i || Conveyor.CanMerge(g,i,reconnect))));
-            receiver=redirect ? reconnect : Conveyor.Receiver(g,i,parent);
+            receiver=redirect ? reconnect :
+                part!=null && i>=Conveyor.Count(g) ? part.receiver-1 : Conveyor.Receiver(g,i,parent);
         }
 
         // Slot zero may hold a local hopper. Its draft handoff to a
@@ -95,9 +96,10 @@ namespace LostDrive
             // draft. A merge into a branch with its own arm stores this one.
             int outlet=outletIndex>=0 ? outletIndex : index;
             var belt=line[outlet];
-            if (index==Conveyor.Count(g))
+            int installed=Conveyor.Count(g);
+            if (index>=installed)
             {
-                plannedArm=index==0 ? 0 : g.ArmAt(belt.receiver);
+                plannedArm=index==0 ? 0 : g.ArmAt(line[installed].receiver);
                 plannedTip=index;
             }
             else if (belt.toBelt && belt.receiver!=Conveyor.Receiver(g,outlet))

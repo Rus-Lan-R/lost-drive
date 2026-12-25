@@ -627,6 +627,11 @@ E — поставить  ·	E to place ·	E 放置 ·	E से लगाओ ·
 Применить	Apply	应用	लागू करो
 Установить	Install	安装	लगाओ
 Карта	Map	地图	नक्शा
+Снято	Removed	已移除	हटाया
+Вернуть	Restore	放回	वापस लगाओ
+Тяни «+», чтобы добавить ветку	Drag + to add a branch	拖动 + 新建支线	शाखा जोड़ने के लिए + खींचो
+Тяни «+» или зажми «+ Секция»	Drag + or hold + Section	拖动 + 或按住 + 区段	+ खींचो या + खंड दबाए रखो
+Тяни «+» или зажми «+ Секция» / «Снять»	Drag + or hold + Section / Remove	拖动 + 或按住 + 区段 / 移除	+ खींचो या + खंड / हटाओ दबाए रखो
 Снять секцию №	Remove section #	移除区段 #	हटाओ खंड #
 Можно поставить бесплатно	Place for free	可免费放置	मुफ़्त लगाओ
 Выйди из редактора ленты	Exit belt editor	退出传送带编辑	बेल्ट एडिटर से बाहर आओ
@@ -1201,6 +1206,14 @@ E — действие, F — груз, U — улучшения, M — карт
 Повтор	Replay	重播	फिर देखो
 Журнал	Journal	日志	डायरी
 Ремонт	Repair	修理	मरम्मत
+Не удалось сохранить игру. Проверь свободное место.	Couldn’t save. Check available storage.	保存失败，请检查剩余空间。	सेव नहीं हुआ। खाली जगह जाँचो।
+Приватность	Privacy	个人信息	Privacy
+Конфиденциальность	Privacy policy	个人信息保护	Privacy policy
+Игра сохраняет прогресс и настройки только на этом устройстве. Аккаунт не нужен.	The game saves your progress and settings on this device only. No account is required.	游戏进度和设置只保存在此设备上。游戏不需要账号。	खेल और settings सिर्फ़ इस डिवाइस पर अपने आप सेव। Account ज़रूरी नहीं है।
+Мы не собираем и не передаём личные данные игроков.	We do not collect or share players’ personal data.	我们不会收集或分享你的个人信息。	यह गेम कोई personal data जमा या share नहीं करता।
+Чтобы удалить все сохранения и настройки, очисти данные Lost Drive в настройках Android.	To delete all saves and settings, clear the app’s storage in Android settings.	清除所有本地存档和设置，请在 Android 设置中清除 Lost Drive 的存储空间。	Android में Lost Drive का data साफ़ करें। सभी सेव और settings मिट जाएँगी।
+Связаться с Ruslan_Rodionov можно через страницу Lost Drive в Google Play.	Contact Ruslan_Rodionov through the Lost Drive listing on Google Play.	请通过 Google Play 的 Lost Drive 页面联系 Ruslan_Rodionov。	Ruslan_Rodionov से contact के लिए Google Play पर Lost Drive खोलें।
+Открыть политику в браузере	Open privacy policy in browser	在浏览器中打开	इंटरनेट पर खोलें
 Участки	Plots	地块	ज़मीन
 Продаётся	For sale	出售	बिक्री के लिए
 Твой участок	Owned	已拥有	तुम्हारी

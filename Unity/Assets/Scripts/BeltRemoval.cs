@@ -14,6 +14,58 @@ namespace LostDrive
 
     public static partial class Conveyor
     {
+        public static bool CanTrim(Game g, int index) =>
+            index > 0 && index < Count(g) && !HasOutlet(g,index) && !HasFeeder(g,index) &&
+            Linked(g,index,Position(g,index),Turns(g,index));
+
+        // Keep only the detached decks. Cargo and machines keep running while
+        // the editor is open, so undo must never rewind a saved yard.
+        public sealed class Trims
+        {
+            readonly Stack<(BeltSection part, int arm, int mount)> removed = new();
+            int tip = -1, count;
+
+            public bool Take(Game g, int index, out int next)
+            {
+                next = index;
+                if (!CanTrim(g,index)) return false;
+                var part = g.s.extensions[index-1];
+                int parent = Receiver(g,index), arm = g.ArmAt(index);
+                int n = Count(g);
+                if (!Remove(g,index)) return false;
+                if (tip != index || count != n) removed.Clear();
+                removed.Push((part,arm,g.ArmSectionAt(arm)));
+                count = n-1;
+                // A receiver always precedes its feeder, even at a fork.
+                next = tip = parent;
+                return true;
+            }
+
+            public bool CanRestore(Game g, int index)
+            {
+                if (removed.Count == 0 || index != tip || count != Count(g) || g.s.spareBelts <= 0) return false;
+                var part = removed.Peek().part;
+                // Never insert into a neighbouring branch that needs a repair.
+                return Linked(g,count,part,part.turns,index) && GapAfter(g,index,part,part.turns) < 0 &&
+                    Problem(g,part,part.turns,count,part.raised) == null;
+            }
+
+            public bool Restore(Game g, int index, out int next)
+            {
+                next = index;
+                if (!CanRestore(g,index)) return false;
+                var (part,arm,mount) = removed.Peek();
+                if (!Move(g,part,part.turns,count,index,part.raised)) return false;
+                removed.Pop();
+                next = tip = count++;
+                // At a fork Remove parks the claw on another tip or in stock.
+                // Bring back only this claw, provided it hasn't been reassigned.
+                if (arm >= 0 && g.ArmSectionAt(arm) == mount && g.ArmAt(next) < 0)
+                    g.MountArm(next,arm);
+                return true;
+            }
+        }
+
         // Only a broken joint directly feeding this receiver is eligible. A
         // healthy branch, even one blocked farther downstream, keeps its route.
         public static int GapAfter(Game g, int receiver, Pos at, int turns)

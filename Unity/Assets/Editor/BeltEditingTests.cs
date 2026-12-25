@@ -12,6 +12,7 @@ namespace LostDrive
         public static void Run(Func<State,State> roundTrip)
         {
             Docking(roundTrip);
+            DrawTail(roundTrip);
             int w = 1 + (int)(Ground.Width/Ground.Cell), h = 1 + (int)(Ground.Depth/Ground.Cell);
             var s = new State { seed=42, random=42, bonusXp=Progression.MaxXp, income=9000, deliveryPaused=true };
             var g = new Game(42,s,new float[w*h]);
@@ -56,6 +57,72 @@ namespace LostDrive
             var destination = Extend(g,2,8,6);
             Check(Move(g,Extend(g,Turns(g,5),8,5),Turns(g,5),8,5),"add to first line");
             Check(Reconnect(g,destination,2,8,6,false) && Receiver(g,8)==6 && Connected(g,8),"reconnect to other receiver");
+        }
+
+        static void DrawTail(Func<State,State> roundTrip)
+        {
+            int w=1+(int)(Ground.Width/Ground.Cell), h=1+(int)(Ground.Depth/Ground.Cell);
+            var s=new State { seed=42, random=42, bonusXp=Progression.MaxXp, income=9000, deliveryPaused=true };
+            var g=new Game(42,s,new float[w*h]);
+            Check(g.Buy("conveyor") && Move(g,new Pos(-35,-25),2,1,Local,true) &&
+                Move(g,new Pos(-14,-36),2,2,Local) && g.BuyArm(1),"stroke setup");
+            var at=End(Position(g,1),2,false);
+            var path=new Stroke(g,1);
+            int cash=g.money;
+            path.Trace(at);
+            Check(path.Count==0 && !path.Apply(),"tap added a section");
+            path.Trace(new Pos(at.x+12,at.z));
+            Check(path.Count==3 && path.Parts[3].receiver==2 && path.Parts[5].receiver==5 &&
+                path.Parts[0]==null && path.Parts[2]==null && path.Parts[5].raised,"fast stroke or indexing");
+            path.Trace(new Pos(at.x+4,at.z));
+            Check(path.Count==1 && path.Price==NextPrice(g),"quick retrace");
+            path.Trace(at);
+            Check(path.Count==0 && path.Price==0 && !path.Apply(),"retract to start");
+            path.Trace(new Pos(at.x+3,at.z-3));
+            Check(path.Count==1 && path.Parts[3].turns==1,"diagonal snap");
+            path.Trace(at);
+            path.Trace(new Pos(at.x+8,at.z));
+            path.Trace(new Pos(at.x+8,at.z-4));
+            Check(path.Count==3 && path.Parts[5].turns==0 && path.Parts[5].raised &&
+                path.Price==3*NextPrice(g)+3*PriceStep,"right angle or quote");
+            Check(Count(g)==3 && g.ArmAt(1)==0 && g.money==cash,"preview changed yard");
+            var last=path.Parts[5];
+            var obstacle=g.Add("box",last.x,last.z);
+            Check(!path.Apply() && Count(g)==3 && g.ArmAt(1)==0 && g.money==cash,"late obstacle partially built");
+            s.items.Remove(obstacle);
+            s.income=s.cost+path.Price-1;
+            Check(!path.Apply() && Count(g)==3 && g.ArmAt(1)==0 && path.Problem!=null,"late shortfall partially built");
+            s.income=s.cost+cash;
+            Check(path.Apply() && !path.Apply(),"stroke commit or double payment");
+            g=new Game(42,roundTrip(s),g.ground.Save());
+            Check(Count(g)==6 && Connected(g,5) && Raised(g,5) && Receiver(g,3)==1 &&
+                g.ArmAt(5)==0 && g.money==cash-path.Price,"stroke persistence");
+            Check(Remove(g,5) && Remove(g,4) && g.s.spareBelts==2,"make stock");
+            g.s.income=g.s.cost;
+            path=new Stroke(g,3);
+            path.Trace(new Pos(at.x+16,at.z));
+            Check(path.Count==2 && path.Price==0 && path.Problem!=null && g.s.spareBelts==2,"stock limit");
+            path.Straight();
+            Check(path.Count==2 && path.Problem!=null,"held past budget");
+            int paid=Price+5*PriceStep;
+            g.s.income+=paid;
+            path.Straight();
+            Check(path.Count==3 && path.Price==paid && path.Problem==null && path.Parts[6].turns==2 &&
+                path.Parts[6].raised && g.s.spareBelts==2,"straight step after spare stock");
+            Check(path.Apply() && Count(g)==7 && g.money==0 && g.s.spareBelts==0 &&
+                g.ArmAt(6)==0 && Connected(g,6),"stock was not reused");
+            g.s.income+=5000;
+            path=new Stroke(g,1);
+            path.Trace(new Pos(at.x+5,at.z));
+            Check(path.Count==0 && !path.Apply(),"built over an occupied port");
+            path.Trace(new Pos(at.x,at.z-5));
+            Check(path.Count==1 && path.Parts[7].receiver==2 && path.Apply() && Connected(g,7) &&
+                Connected(g,6) && g.ArmAt(6)==0 && g.ArmAt(7)<0,"side branch disturbed the existing feeder");
+            path=new Stroke(g,6);
+            var tip=End(Position(g,6),2,false);
+            g.Add("box",tip.x+6,tip.z);
+            path.Trace(new Pos(tip.x+10,tip.z));
+            Check(path.Count==1 && path.Problem!=null && path.Apply() && Count(g)==9,"failed to stop before obstacle");
         }
 
         static void Docking(Func<State,State> roundTrip)

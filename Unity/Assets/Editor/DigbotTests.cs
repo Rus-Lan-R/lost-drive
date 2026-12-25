@@ -86,7 +86,7 @@ namespace LostDrive
             float time=g.s.time, charge=g.LevelOf("digbot");
             var load=new BeltLoad { section=0, amount=7, count=1, kind="box" };
             g.s.loads.Add(load);
-            foreach(var menu in new[]{"pause","reset",""})
+            foreach(var menu in new[]{"pause","reset","privacy",""})
                 Check(!LostDriveApp.StepMenu(g,menu,5),"unexpected menu tick in "+menu);
             Check(g.s.time==time && g.LevelOf("digbot")==charge && load.progress==0,"pause leaked simulation time");
             Check(g.s.trip.elapsed==tripTime,"truck moved during pause");

@@ -117,7 +117,11 @@ namespace LostDrive
             hindiWords=Resources.Load<TextAsset>("HindiWords").text;
             languageNames=new[]{"Русский","English","中文",new PhraseBook(3,"",hindiWords).Shape("हिन्दी")};
             int preferred=PlayerPrefs.GetInt(LanguageKey,-1);
+#if !UNITY_ANDROID || UNITY_EDITOR
+            // Legacy yards predate localization. Android starts with the device
+            // language until the player picks one, even after the first autosave.
             if(preferred<0&&PlayerPrefs.HasKey(SaveKey))preferred=0;
+#endif
 #if UNITY_WEBGL && !UNITY_EDITOR
             preferred=LostDriveLocale(preferred);
 #else

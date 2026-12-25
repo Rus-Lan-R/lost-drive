@@ -125,7 +125,7 @@ namespace LostDrive
             if(!drag)return;
             // Keep the marker visible even when the finger moves over the card.
             var target=new Vector2(Clamp(ui.x,18,W-18),Clamp(ui.y,top+19,bottom-19));
-            SetPreview(view.Point(new Vector2(target.x,H-target.y)*scale));
+            SetPreview(view.Point(ScreenPoint(target)));
         }
 
         void UnitTag(string id)

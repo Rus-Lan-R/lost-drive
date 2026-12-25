@@ -116,7 +116,7 @@ namespace LostDrive
             if (item != null) Remove(item);
             if (includeBag) Array.Clear(s.inventory, 0, s.inventory.Length);
             notify?.Invoke(Conveyor.Connected(this, section) ? "На ленте  ·  " + Cash(amount) :
-                "Груз на ленте. Соедини её с приёмкой", "swish", null);
+                "Груз на ленте. Соедини её с приёмкой", "load", null);
             return true;
         }
 

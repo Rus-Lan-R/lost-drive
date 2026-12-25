@@ -92,7 +92,7 @@ namespace LostDrive
                 Text(new Rect(x+11,top+28,labelW,24),blocked==null?hint:"Выйди из редактора ленты",FitTitle(hint,labelW,14),Faint);
                 var back=new Rect(x+w-buttons,top+7,blocked!=null?71:buttons*.44f,44);
                 if(Button(back,"Назад",null,false,true,14))confirmRemoval=false;
-                if(blocked==null && Button(new Rect(back.xMax+5,back.y,x+w-back.xMax-13,44),"Снять",null,true,true,14))
+                if(blocked==null && Button(new Rect(back.xMax+5,back.y,x+w-back.xMax-13,44),"Снять",null,true,true,14, cue:null))
                     RemoveSelected();
                 return;
             }
@@ -110,8 +110,10 @@ namespace LostDrive
             if (Button(new Rect(at,y,44,44),"","arm"))armTools=true;
             at+=44+gap;
             var take=new Rect(at,y,remove,44);
-            Card(take,Rgb(0x543333),10);
+            if (Paint) trimButton=take;
+            Card(take,gesture==BeltGesture.Trim?Rgb(0x80423c):Rgb(0x543333),10);
             Center(take,"Снять",narrow?13:15,Rose);
+            if (gesture==BeltGesture.Trim || AtRest && Conveyor.CanTrim(g,editing)) return;
             if(Hit(take)){confirmRemoval=true;movingPlan=false;sounds.Play("click");}
         }
 

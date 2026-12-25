@@ -407,22 +407,23 @@ namespace LostDrive
 
         static Vector2 JointGap(Game g, int index, int receiver, Vector2 forward)
         {
-            var gap = -forward * 2.5f;
-            if (receiver >= 0)
-            {
-                int previous = Turns(g, receiver);
-                var ahead = Forward(previous);
-                var right = Axis(previous);
-                float along = Vector2.Dot(forward, ahead);
-                float across = Vector2.Dot(forward, right);
-                // If the straight input already has a feeder, bring a side
-                // branch in perpendicular to the same port, clear of both rails.
-                if (Abs(across) > .99f && HasFeeder(g,receiver,index))
-                    gap = -forward*(HalfWidth+.17f);
-                else gap = along >= 0 ? -ahead * (.16f + HalfWidth * Abs(across))
-                    : right * ((across > 0 ? -1 : 1) * (.12f + HalfWidth * (1 - along)));
-            }
-            return gap;
+            if (receiver < 0) return -forward * 2.5f;
+            int previous = Turns(g, receiver);
+            // If the straight input already has a feeder, bring a side
+            // branch in perpendicular to the same port, clear of both rails.
+            if (Abs(Vector2.Dot(forward,Axis(previous))) > .99f && HasFeeder(g,receiver,index))
+                return -forward*(HalfWidth+.17f);
+            return JointGap(previous,forward);
+        }
+
+        static Vector2 JointGap(int previous, Vector2 forward)
+        {
+            var ahead = Forward(previous);
+            var right = Axis(previous);
+            float along = Vector2.Dot(forward, ahead);
+            float across = Vector2.Dot(forward, right);
+            return along >= -.0001f ? -ahead * (.16f + HalfWidth * Abs(across))
+                : right * ((across > 0 ? -1 : 1) * (.12f + HalfWidth * (1 - along)));
         }
 
         // Anchor the new output to the preceding input. Leave clearance for the
@@ -473,6 +474,159 @@ namespace LostDrive
                     if (TryGap(radius * new Vector2(Cos(angle), Sin(angle)))) return best;
                 }
             return best;
+        }
+
+        // A stroke starts at a selected intake. The array shares the network's
+        // indexing for rendering, but never contains live sections from the save.
+        public sealed class Stroke
+        {
+            readonly Game g;
+            readonly int start, installed;
+            readonly BeltSection origin;
+            BeltSection[] parts;
+            public BeltSection[] Parts => parts;
+            public int Count => parts.Length-installed;
+            public int Price { get; private set; }
+            public string Problem { get; private set; }
+
+            public Stroke(Game g, int start)
+            {
+                this.g=g;
+                this.start=start;
+                installed=Conveyor.Count(g);
+                parts=new BeltSection[installed];
+                if (start<0 || start>=installed) return;
+                var at=Position(g,start);
+                origin=new BeltSection { x=at.x, z=at.z, turns=Turns(g,start), raised=Raised(g,start) };
+            }
+
+            bool Current()
+            {
+                if (origin!=null && installed==Conveyor.Count(g) &&
+                    SamePose(g,start,origin,origin.turns,origin.raised))
+                    return true;
+                Problem="Выбери линию заново";
+                return false;
+            }
+
+            static Vector2 Inlet(BeltSection b) => Center(b)-Port*Forward(b.turns);
+
+            string Obstacle(BeltSection b, int index)
+            {
+                var problem=Conveyor.Problem(g,b,b.turns,installed,b.raised);
+                if (problem!=null) return problem;
+                // Inserting into an existing gap would renumber the rest of
+                // this draft. Only the explicit single-section tool does that.
+                if (index==installed && GapAfter(g,start,b,b.turns)>=0)
+                    return "Выбери секцию";
+                var belt=new Footprint(b,b.turns);
+                for (int i=installed;i<index;i++)
+                    if (belt.Intersects(new Footprint(parts[i],parts[i].turns)))
+                        return "Мешает секция №"+(i+1);
+                return null;
+            }
+
+            bool Append(int turns, Vector2 seat)
+            {
+                int cost=SectionQuote(g,Count);
+                if (Price+cost>g.money) { Problem="Не хватает "+Cash(Price+cost-g.money); return false; }
+                int index=parts.Length;
+                var section=new BeltSection { x=seat.x, z=seat.y, turns=turns, raised=origin.raised,
+                    receiver=Count==0 ? start+1 : index };
+                Problem=Obstacle(section,index);
+                if (Problem!=null) return false;
+                System.Array.Resize(ref parts,index+1);
+                parts[index]=section;
+                Price+=cost;
+                return true;
+            }
+
+            public void Straight()
+            {
+                if (!Current()) return;
+                var previous=Count==0 ? origin : parts[parts.Length-1];
+                var forward=Forward(previous.turns);
+                Append(previous.turns,Inlet(previous)+JointGap(previous.turns,forward)-Port*forward);
+            }
+
+            public void Trace(Pos cursor)
+            {
+                Problem=null;
+                if (!Current()) return;
+                var point=Center(cursor);
+                var previous=origin;
+                var inlet=Inlet(previous);
+                // Retrace even across a dropped frame. A little hysteresis at
+                // the middle of a deck keeps the preview steady under a finger.
+                for (int i=installed;i<parts.Length;i++)
+                {
+                    previous=parts[i];
+                    var next=Inlet(previous);
+                    var step=next-inlet;
+                    float t=Clamp01(Vector2.Dot(point-inlet,step)/step.sqrMagnitude);
+                    if ((point-(inlet+t*step)).sqrMagnitude<1.5f*1.5f)
+                    {
+                        int keep=i+(t>.45f?1:0);
+                        for (int j=keep;j<parts.Length;j++) Price-=SectionQuote(g,j-installed);
+                        if (keep<parts.Length) System.Array.Resize(ref parts,keep);
+                        return;
+                    }
+                    inlet=next;
+                }
+
+                // Consume as many full steps as the cursor covers. Every step
+                // must bring the preview tip closer, including at right angles.
+                while ((point-inlet).sqrMagnitude>HalfDepth*HalfDepth)
+                {
+                    var delta=point-inlet;
+                    float heading=Atan2(delta.x,-delta.y)*Rad2Deg;
+                    int bend=RoundToInt(DeltaAngle(Degrees(previous.turns),heading)/45);
+                    if (Abs(bend)>2) return;
+                    int turns=TurnBy(previous.turns,bend);
+                    var forward=Forward(turns);
+                    var gap=Count==0 ? JointGap(g,installed,start,forward) : JointGap(previous.turns,forward);
+                    var seat=inlet+gap-Port*forward;
+                    var next=seat-Port*forward;
+                    var step=next-inlet;
+                    if (Vector2.Dot(delta,step)<.54f*step.sqrMagnitude) return;
+                    if (!Append(turns,seat)) return;
+                    previous=parts[parts.Length-1];
+                    inlet=next;
+                }
+            }
+
+            public bool Apply()
+            {
+                if (Count==0 || !Current()) return false;
+                // Simulation continues during the drag. Validate all sites,
+                // joints and the entire quote before consuming any stock.
+                var inlet=Inlet(origin);
+                int cost=0;
+                for (int i=installed;i<parts.Length;i++)
+                {
+                    var b=parts[i];
+                    if (b==null || b.receiver!=(i==installed ? start+1 : i) ||
+                        !Linked(i,Center(b)+Port*Forward(b.turns),inlet))
+                    {
+                        Problem="Выбери линию заново";
+                        return false;
+                    }
+                    Problem=Obstacle(b,i);
+                    if (Problem!=null) return false;
+                    cost+=SectionQuote(g,i-installed);
+                    inlet=Inlet(b);
+                }
+                if (cost!=Price) { Problem="Выбери линию заново"; return false; }
+                if (cost>g.money) { Problem="Не хватает "+Cash(cost-g.money); return false; }
+                // Sequential append only, so Move cannot insert
+                // into a gap or renumber a section that is still to be added.
+                for (int i=installed;i<parts.Length;i++)
+                {
+                    var b=parts[i];
+                    if (!Move(g,b,b.turns,i,b.receiver-1,b.raised)) return false;
+                }
+                return true;
+            }
         }
 
         public static bool Move(Game g, Pos at) => Move(g, at, Turns(g));

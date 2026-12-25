@@ -94,7 +94,7 @@ namespace LostDrive
             if(!released)
                 view.PanPlacement(PlacementPan.Edge(ui,W,H,0,0),Time.unscaledDeltaTime);
             Vector2 ground=ui+unitGrabOffset;
-            nextSite=view.Point(new Vector2(ground.x,H-ground.y)*scale);
+            nextSite=view.Point(ScreenPoint(ground));
             view.PreviewDrop(nextSite);
             routeEnd=unit=="digbot"?g.DropPile(nextSite):unit=="stacker"?g.StackerDock(nextSite):null;
             bool inside=ui.x>=0 && ui.x<=W && ui.y>=0 && ui.y<=H;

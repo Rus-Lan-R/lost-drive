@@ -28,11 +28,56 @@ namespace LostDrive
 
         public static void Run(Func<State,State> roundTrip)
         {
+            TrimBranch(roundTrip,false);
+            TrimBranch(roundTrip,true);
             LoadedMiddle(roundTrip);
             RepairGap(roundTrip);
             PromoteAndStore(roundTrip);
             Junction();
             ArmedMerge(roundTrip);
+        }
+
+        static void TrimBranch(Func<State,State> roundTrip, bool occupied)
+        {
+            var g = Yard();
+            var trims = new Conveyor.Trims();
+            Check(Conveyor.Move(g,new Pos(-14,-34),0,1,Conveyor.Local),"trim outlet");
+            Add(g,1,0);
+            Add(g,2,0);
+            Add(g,2,2); // The second feeder must stay on the junction.
+            Check(Conveyor.Move(g,new Pos(20,-33),6,5,Conveyor.Local),"separate line");
+            Add(g,3,0); // Section 6 feeds section 3, not its array neighbour.
+            g.s.extensions[2].raised = true;
+            var bridge = Conveyor.Position(g,3);
+            var end = Conveyor.Position(g,6);
+            Check(g.BuyArm(6) && g.BuyArm(5) && (!occupied || g.BuyArm(4)),"trim mounts");
+            g.s.arm = new ArmJob { carrying=true, kind="box", amount=6 };
+            g.s.loads.Add(new BeltLoad { section=6, kind="wire", count=1, amount=7 });
+            int price = Conveyor.NextPrice(g);
+            g.s.income = g.s.cost;
+            Check(!Conveyor.CanTrim(g,0) && !Conveyor.CanTrim(g,5) && !Conveyor.CanTrim(g,3) &&
+                trims.Take(g,6,out int next) && next==3 && g.ArmSection==3 &&
+                trims.Take(g,3,out next) && next==2 && !trims.Take(g,2,out next) && next==2,
+                "held removal crossed the junction or changed branches");
+            Check(g.s.spareBelts==2 && g.ArmSection==(occupied ? -1 : 3) && g.ArmAt(4)==1 &&
+                g.s.loads[0].section==2 && g.s.loads[0].amount==7 && !trims.CanRestore(g,3),
+                "trim lost inventory, cargo, or arm");
+
+            var block = new Piece { id=99, kind="bag", x=bridge.x, z=bridge.z };
+            g.s.items.Add(block);
+            Check(!trims.Restore(g,2,out _) && g.s.spareBelts==2,"restored through debris");
+            g.s.items.Remove(block);
+            g.s.spareBelts = 0;
+            Check(!trims.CanRestore(g,2),"offered paid undo");
+            g.s.spareBelts = 2;
+            Check(trims.Restore(g,2,out int joint) && joint==5 && Conveyor.SamePose(g,5,bridge,0,true) &&
+                trims.Restore(g,joint,out int tip) && tip==6 && Conveyor.SamePose(g,6,end,0,false) &&
+                !trims.CanRestore(g,tip),"could not undo the exact branch");
+            g = new Game(73,roundTrip(g.s),g.ground.Save());
+            Check(g.BrokenLink<0 && Conveyor.Receiver(g,3)==2 && Conveyor.Receiver(g,5)==2 &&
+                Conveyor.Receiver(g,6)==5 && g.ArmSection==6 && g.Arm?.amount==6 && g.ArmAt(4)==1 &&
+                g.ArmAt(3)==(occupied ? 2 : -1) && g.s.spareBelts==0 && g.s.loads.Count==1 &&
+                g.money==0 && Conveyor.NextPrice(g)==price,"trim undo changed routes, mounts, or price");
         }
 
         static void RepairGap(Func<State,State> roundTrip)
@@ -95,7 +140,7 @@ namespace LostDrive
             int cash = g.money;
             var joint = Conveyor.Extend(g,0,3,2);
             Check(Conveyor.SetOutlet(g,1,2,joint,0,false) && Conveyor.Receiver(g,2)==1 &&
-                g.ArmAt(2)==1 && g.ArmAt(1)<0 && g.ArmSectionAt(0)<0 && g.ArmStock==1,
+                !Conveyor.CanTrim(g,2) && g.ArmAt(2)==1 && g.ArmAt(1)<0 && g.ArmSectionAt(0)<0 && g.ArmStock==1,
                 "occupied merge replaced the incoming arm");
             g = new Game(73,roundTrip(g.s),g.ground.Save());
             Check(g.ArmCount==2 && g.ArmAt(2)==1 && g.ArmStock==1 &&

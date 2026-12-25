@@ -41,7 +41,6 @@ namespace LostDrive
         readonly List<Rect> controls=new List<Rect>();
         bool mobile,dragging,working,blockPointer,stickRun;
         Vector2 start,stick,previous;
-        int previousWidth,previousHeight;
         int stickId=-1,actionId=-1,dragId=-1;
         Pos aim;
         int category,page;
@@ -223,7 +222,11 @@ namespace LostDrive
             {
                 saveAt=s.time+60;
                 Debug.LogWarning(e.Message);
+#if UNITY_ANDROID && !UNITY_EDITOR
+                Notify("Не удалось сохранить игру. Проверь свободное место.",null,null);
+#else
                 Notify("Браузер не сохранил мир. Проверь свободное место.",null,null);
+#endif
             }
         }
         void OnDestroy()
@@ -244,6 +247,7 @@ namespace LostDrive
             if(boardOpen)return;
 #endif
             if(grab!=GrabPhase.None)CloseUnit();
+            EndBeltGesture(false);
             movingPlan=unitDragging=false;
             if(panel==""||panel=="monitor") Show("pause");else Save();
         }
@@ -282,7 +286,7 @@ namespace LostDrive
                 noticeUntil=Time.unscaledTime+2.6f;
             }
             if(cue=="bell")saveAt=s.time;
-            if(cue=="cash"||cue=="buy"||cue=="find"||cue=="swish") saveAt=Min(saveAt,s.time+.55f);
+            if(cue is "cash" or "buy" or "find" or "swish" or "load") saveAt=Min(saveAt,s.time+.55f);
         }
         void Show(string menu)
         {
@@ -406,6 +410,8 @@ namespace LostDrive
         void ResetInput()
         {
             ResetGrab();
+            EndBeltGesture(false);
+            trimButton=extendButton=default;
             movingPlan=unitDragging=false;
             hoverUnit=pressedUnit=null;
             g.focus=view.hovered=view.selected=null;
@@ -418,7 +424,6 @@ namespace LostDrive
             working=dragging=false;
             aim=null;
         }
-        Vector2 UiPoint(Vector2 pixel)=>new Vector2(pixel.x/scale,H-pixel.y/scale);
         bool OverUI(Vector2 cursor)
         {
             foreach(Rect r in controls) if(r.Contains(cursor))return true;
@@ -545,10 +550,9 @@ namespace LostDrive
 #endif
             if(Input.touchCount>0)mobile=true;
             Layout();
-            if(Screen.width!=previousWidth||Screen.height!=previousHeight)
+            if(uiArea!=previousArea)
             {
-                previousWidth=Screen.width;
-                previousHeight=Screen.height;
+                previousArea=uiArea;
                 controls.Clear();
                 ResetInput();
             }
@@ -567,7 +571,11 @@ namespace LostDrive
             }
             if(Input.GetKeyDown(KeyCode.Escape))
             {
-                if(panel=="place"&&pickBelt)SetInletPicker(false);
+#if UNITY_ANDROID && !UNITY_EDITOR
+                if(panel is "privacy" or "reset"){Show("pause");return;}
+#endif
+                if(panel=="place"&&gesture!=BeltGesture.None)EndBeltGesture(false);
+                else if(panel=="place"&&pickBelt)SetInletPicker(false);
                 else if(panel=="place"&&pickingSpan)ResetSpan();
                 else if(panel=="place" && confirmRemoval)confirmRemoval=false;
                 else if(panel=="reach")ReturnToArm();
@@ -689,9 +697,8 @@ namespace LostDrive
         }
         public static bool StepMenu(Game game,string menu,float dt)
         {
-            // Reset confirmation belongs to the pause screen. Normal play
-            // has its own tick with movement and tool input.
-            if(menu is "" or "pause" or "reset")return false;
+            // Subpages of the pause screen must also freeze the simulation.
+            if(menu is "" or "pause" or "reset" or "privacy")return false;
             game.Step(dt,null);
             return true;
         }
@@ -703,7 +710,10 @@ namespace LostDrive
         {
             if(Time.unscaledTime<nextPreviewCheck)return;
             nextPreviewCheck=Time.unscaledTime+.4f;
-            if(panel is "place" or "locate")RefreshPlan(recheck:true);
+            if(panel is "place" or "locate")
+            {
+                if (stroke==null) RefreshPlan(recheck:true);
+            }
             else if(panel=="reach")newTarget=g.NextArmTarget(g.ArmAt(editing));
             else if(panel=="worksite" || (panel=="unit" && unitPlacing && grab==GrabPhase.None))
                 RefreshZoneRoute();
